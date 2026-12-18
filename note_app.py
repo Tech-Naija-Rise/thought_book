@@ -1277,21 +1277,6 @@ color:#eee;
             # API availability must never prevent the desktop app from opening.
             print(f"Local API could not start: {error}")
 
-# ===================================
-# Legacy database helpers; the local HTTP API uses VaultService instead.
-
-def readonly_all_note_titles():
-    """Legacy helper returning note metadata for callers outside the API."""
-    db = DatabaseManager()
-    titles = db.get_all_notes()
-    return [{"id":x['id'],"title":x['title']} for x in titles]
-
-def readonly_get_specific_note(note_id):
-    """Legacy helper returning one note's stored database representation."""
-    db = DatabaseManager()
-    note = db.get_note_content(note_id)
-    return {"title":note[0],"content":note[1]}
-    
 
 def main():
     """Create the Qt application, show Thought Book, and run its event loop."""
