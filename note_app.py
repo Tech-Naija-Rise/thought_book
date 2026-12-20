@@ -85,17 +85,19 @@ class NoteApp(QMainWindow):
 
     api_unlock_requested = QtCore.pyqtSignal()
 
-    def __init__(self, parent: QApplication=None):
+    def __init__(self, parent: QApplication=None, is_dev=True):
         super().__init__()
         self.master = parent
 
-        self.db = DatabaseManager()
+        self.is_dev = is_dev
+        self.db = DatabaseManager(is_dev_db=self.is_dev)
         self.api_server = BMTBServer()
         # Server-thread requests must cross into Qt through a queued signal.
         self.api_unlock_requested.connect(self.lock_app)
         self.api_server.set_unlock_request_handler(
             self.api_unlock_requested.emit)
-        self.settings_manager = Settings(self.db)
+        
+        self.settings_manager = Settings(self.db,is_dev=self.is_dev)
         self.premium_tracker = PremiumTracker(self)
         self.autoupdate_checker = AutoUpdater(self)
 
@@ -656,7 +658,9 @@ color:#eee;
 
         def enpass():
             self.settings_dialog = SettingsDialog(
-                self.db, PasswordManager, parent=self)
+                self.db, PasswordManager, 
+                parent=self, 
+                is_dev=self.is_dev)
             self.settings_dialog.manage_pass_request_at_startup()
             if self.settings_manager.require_password:
                 self.inform_user(
@@ -668,7 +672,9 @@ color:#eee;
 
         def enautolock():
             self.settings_dialog = SettingsDialog(
-                self.db, PasswordManager, parent=self)
+                self.db, PasswordManager, 
+                parent=self,
+                is_dev=self.is_dev)
 
             self.settings_dialog.manage_autolock_setup()
             if self.settings_manager.autolock_enabled:
@@ -840,7 +846,9 @@ color:#eee;
 
     def open_settings_dialog(self):
         self.settings_dialog = SettingsDialog(
-            self.db, PasswordManager, parent=self, api_server=self.api_server)
+            self.db, PasswordManager, parent=self, 
+            api_server=self.api_server, 
+            is_dev=self.is_dev)
         self.settings_dialog.accepted.connect(self.after_settings_exit)
         self.settings_dialog.rejected.connect(self.after_settings_exit)
         self.settings_dialog.exec()
@@ -1282,7 +1290,16 @@ def main():
     """Create the Qt application, show Thought Book, and run its event loop."""
     app = QApplication(sys.argv)
     app.setWindowIcon(QIcon(str(APP_PHOTO)))
-    window = NoteApp(app)
+    window = NoteApp(app, is_dev=False)
+    app.aboutToQuit.connect(window.abouttoquit)
+    window.setWindowIcon(QIcon(str(APP_PHOTO)))
+    sys.exit(app.exec_())
+
+def dev():
+    """This is for dev only"""
+    app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(APP_PHOTO)))
+    window = NoteApp(app, is_dev=True)
     app.aboutToQuit.connect(window.abouttoquit)
     window.setWindowIcon(QIcon(str(APP_PHOTO)))
     sys.exit(app.exec_())

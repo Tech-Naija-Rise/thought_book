@@ -87,6 +87,7 @@ LICENSE_MESSAGE_FILE = HIDDEN_FOLDER / "license_msg.json"
 DEPLOY_INFO_PATH = HIDDEN_FOLDER / "deploy.info"
 
 
+TEST_NOTES_DB = "BMTbnotes_test.db"
 NOTES_DB = NOTES_FOLDER / "BMTbnotes.db"
 RECOVERY_FILE = NOTES_FOLDER / "recovery.key"
 PASS_FILE = NOTES_FOLDER / "pass.pass"

@@ -28,7 +28,7 @@ USER_APP_ID = get_device_id(ID_FILE)
 class LicenseManager:
     """Validate signed premium licenses and manage optional purchase flows."""
 
-    def __init__(self, master=None) -> None:
+    def __init__(self, master=None,is_dev=True) -> None:
         """Managing all license related things. 
         This classed is called in the Notes app.
         """
@@ -38,7 +38,7 @@ class LicenseManager:
         self.public_key = PUBLIC_KEY
 
         self.license_message = LICENSE_MESSAGE
-        self.settings_manager = Settings()
+        self.settings_manager = Settings(is_dev=is_dev)
 
         self.is_premium = False
         self.license_data = None

@@ -2,19 +2,27 @@
 import sqlite3
 
 # Markdown rendering is not currently used by the database layer.
-from scripts.constants import NOTES_DB
+from scripts.constants import NOTES_DB, TEST_NOTES_DB
 
 
 class DatabaseManager:
     """Own the desktop UI's SQLite connection and note CRUD operations."""
 
-    def __init__(self, db_name=f"{NOTES_DB}"):
+    def __init__(self, is_dev_db=True):
         """Open the configured database and ensure its base tables exist."""
-        self.conn = sqlite3.connect(db_name)
-        self.conn.row_factory = sqlite3.Row
-        self.cursor = self.conn.cursor()
-        # first check if the file is there
+        
 
+        self.is_dev_db = is_dev_db
+        if self.is_dev_db:
+            self.conn = sqlite3.connect(f"{TEST_NOTES_DB}")
+            self.conn.row_factory = sqlite3.Row
+            self.cursor = self.conn.cursor()
+        else:
+            self.conn = sqlite3.connect(f"{NOTES_DB}")
+            self.conn.row_factory = sqlite3.Row
+            self.cursor = self.conn.cursor()
+
+        # first check if the file is there
         self.create_tables()
 
     def create_tables(self):

@@ -17,7 +17,7 @@ class SettingsDialog(QDialog):
     """Qt settings window for security, autolock, and local API access."""
 
     def __init__(self, db_manager, pman_uninit_class, parent: QMainWindow,
-                 api_server=None):
+                 api_server=None, is_dev=False):
         """Create the dialog with a fresh, uninitialized password-manager class.
 
         ```
@@ -28,7 +28,7 @@ class SettingsDialog(QDialog):
         self.setWindowIcon(QIcon(str(APP_PHOTO)))
 
         self.db = db_manager
-        self.settings_manager = Settings(self.db)
+        self.settings_manager = Settings(self.db, is_dev=is_dev)
 
         self.password_manager = pman_uninit_class
         # Keep the class so each password dialog can be a fresh instance.
