@@ -1,12 +1,37 @@
-Copyright © 2025 TNR
+Copyright © 2025–2026 Tech-Naija-Rise (TNR).
 All rights reserved.
 
-Permission is granted to view, fork, and contribute to this project for the purpose of improving BMTB.
-Redistribution, resale, or commercial use of this software or any modified version is strictly prohibited without explicit written permission from the copyright holder.
+## Ownership
 
-By submitting contributions, you agree to transfer the rights of your changes to the BMTB project for integration and future releases.
+The original application, its source code, design, project identity, and official releases of Thought Book (Bobsi Mo Thought Book, or BMTB) are owned by Tech-Naija-Rise (TNR), except for third-party materials and contributions owned by their respective rights holders.
 
-The BMTB name, logo, and all associated assets remain the property of TNR.
+The Thought Book name, BMTB name, logos, and other project branding remain the property of TNR. This licence does not grant permission to use TNR's names, logos, or branding to suggest that an independent version is official or endorsed.
 
-This software is provided “as is,” without warranty of any kind.
+## Permission to view, fork, modify, and contribute
+
+TNR permits you to access and view this repository, create a fork, and modify your fork for private development, testing, evaluation, and the preparation of contributions to the official project.
+
+These permissions do not include the right to publish, distribute, sublicense, sell, or otherwise make the original application or a modified version available to others. Any such redistribution or commercial release requires TNR's prior written permission.
+
+Submitting a pull request does not guarantee that a contribution will be accepted or included in an official release.
+
+## Contributions and contributor credit
+
+You retain ownership of the original code and other material that you create and submit as a contribution, subject to any third-party rights that may apply.
+
+By submitting a contribution to this project, you grant TNR a worldwide, perpetual, irrevocable, non-exclusive, royalty-free licence to use, reproduce, modify, adapt, create derivative works from, incorporate, distribute, publicly display, and sublicense that contribution as part of Thought Book, its official releases, and related project services. This permission allows TNR to maintain, improve, and distribute the official product without requiring a separate permission for each release.
+
+TNR will make reasonable efforts to acknowledge contributors, including through the project's contributor records or relevant release notes. Contributor credit does not transfer ownership of a contribution to TNR.
+
+If a contribution includes work owned by someone else, you must have permission to submit it under these terms and identify any applicable third-party licence.
+
+## Add-ons and separate projects
+
+Add-ons, extensions, and independently developed materials may be subject to separate ownership, licence, marketplace, and distribution terms. This licence does not by itself grant permission to distribute the Thought Book core application or use TNR branding.
+
+## No warranty
+
+The software is provided “as is,” without warranty of any kind, to the fullest extent permitted by applicable law.
 Use at your own risk.
+
+For permission to redistribute, commercially release, or otherwise share a copy or modified version of Thought Book, contact Tech-Naija-Rise and obtain written approval before doing so.
