@@ -2,7 +2,7 @@
 
 Thank you for considering a contribution. Thought Book should be a friendly place to learn, improve an existing feature, and build useful things together. You do not need to be an expert or have a large change to help.
 
-Before contributing, read the repository's [LICENSE](LICENSE). It is a custom, restrictive licence, not a standard open-source licence. Forking and contributing do not remove its terms.
+Before contributing, read the repository's [LICENSE](LICENSE). Thought Book is source-available under a custom licence; it is not distributed under a standard open-source licence. You may view, fork, modify, test, and prepare contributions, but redistribution of the application or modified versions requires prior written permission from Tech-Naija-Rise (TNR).
 
 ## Ways to help
 
@@ -11,6 +11,7 @@ Before contributing, read the repository's [LICENSE](LICENSE). It is a custom, r
 - Test the app on a supported Windows setup and report what happened.
 - Suggest a feature or improve an existing one.
 - Fix an issue labelled `good first issue` or `help wanted`.
+- Explore ideas for add-ons and extensions.
 
 For a large change, open an issue or comment on an existing one first. Explain the problem and the approach you have in mind. This helps avoid duplicated work and makes room for discussion before anyone spends time coding.
 
@@ -76,6 +77,18 @@ Before opening a pull request, run the checks in [docs/testing.md](docs/testing.
 6. Be open to questions and requested changes. Review is a normal part of working together.
 
 A maintainer may ask for changes, suggest a smaller approach, or close a pull request that does not fit the project's direction. Please keep the discussion respectful and focused on the work.
+
+## Contribution ownership and credit
+
+You retain ownership of original work you create and submit. By submitting it, you grant TNR the rights described in the [LICENSE](LICENSE) so TNR can use, adapt, maintain, and distribute that work as part of Thought Book and its official releases.
+
+Accepted contributions will be credited in the project's contributor records or relevant release notes where practical. Please include your preferred name or handle in your pull request if it differs from your GitHub account name.
+
+A pull request does not automatically give permission to publish or redistribute your own modified copy of Thought Book. Forking and development are permitted under the repository licence; sharing a copy or modified version with others requires TNR's prior written permission.
+
+## Add-ons and marketplace
+
+Developers are welcome to explore add-ons and extensions for Thought Book. Add-on ownership, submission, distribution, pricing, revenue sharing, and marketplace requirements will be covered by separate terms. Do not assume that submitting an add-on grants rights to distribute the Thought Book core application.
 
 ## What maintainers look for
 
