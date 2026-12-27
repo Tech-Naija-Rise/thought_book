@@ -1,6 +1,5 @@
-"""Encryption round trips against an isolated copy of the test vault."""
+"""Encryption round trips against disposable SQLite test databases."""
 
-import shutil
 import sqlite3
 import tempfile
 from contextlib import closing
@@ -11,9 +10,6 @@ from cryptography.fernet import Fernet
 
 from scripts.api_service import VaultService
 from scripts.password_manager import Cryptography
-
-
-TEST_DATABASE = Path(__file__).resolve().parents[1] / "BMTbnotes_test.db"
 
 
 def test_password_wrapped_dek_and_note_round_trip():
@@ -35,11 +31,21 @@ def test_password_wrapped_dek_and_note_round_trip():
 
 
 @pytest.mark.parametrize("storage_type", ["text", "blob"])
-def test_test_database_copy_reads_and_appends_both_sqlite_ciphertext_types(storage_type):
-    """Exercise the real test-vault schema without changing its checked-in file."""
+def test_vault_service_reads_and_appends_both_sqlite_ciphertext_types(storage_type):
+    """Exercise the vault service with a fresh schema and disposable data."""
     with tempfile.TemporaryDirectory() as directory:
         copied_database = Path(directory) / "test-vault.db"
-        shutil.copy2(TEST_DATABASE, copied_database)
+        with closing(sqlite3.connect(copied_database)) as connection, connection:
+            connection.execute(
+                """
+                CREATE TABLE notes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    title TEXT NOT NULL,
+                    content,
+                    is_markdown INTEGER NOT NULL DEFAULT 0
+                )
+                """
+            )
 
         key = Fernet.generate_key()
         plaintext = "Round-trip test note"
@@ -47,8 +53,7 @@ def test_test_database_copy_reads_and_appends_both_sqlite_ciphertext_types(stora
         stored_value = token.decode("ascii") if storage_type == "text" else token
 
         with closing(sqlite3.connect(copied_database)) as connection, connection:
-            # Existing fixture rows use their own vault key. Test only the
-            # controlled row while retaining the checked-in schema/config.
+            # Insert one controlled ciphertext value for this test.
             connection.execute("DELETE FROM notes")
             connection.execute(
                 "INSERT INTO notes(id, title, content, is_markdown) "

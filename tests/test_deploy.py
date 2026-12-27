@@ -62,3 +62,30 @@ def test_main_reports_missing_nsis_before_building(monkeypatch, capsys):
 
     assert deploy.main([]) == 1
     assert "NSIS was not found on PATH" in capsys.readouterr().err
+
+
+
+def test_write_build_version_creates_temporary_runtime_version_module(tmp_path, monkeypatch):
+    scripts_dir = tmp_path / "scripts"
+    scripts_dir.mkdir()
+    monkeypatch.setattr(deploy, "PROJECT_ROOT", tmp_path)
+
+    build_info = deploy.write_build_version("2.0.2b1")
+
+    assert build_info == scripts_dir / "build_info.py"
+    assert build_info.read_text(encoding="utf-8") == "APP_VERSION = '2.0.2b1'\\n"
+    build_info.unlink()
+    assert not build_info.exists()
+
+
+def test_write_build_version_refuses_to_overwrite_existing_file(tmp_path, monkeypatch):
+    scripts_dir = tmp_path / "scripts"
+    scripts_dir.mkdir()
+    build_info = scripts_dir / "build_info.py"
+    build_info.write_text("APP_VERSION = 'local'\\n", encoding="utf-8")
+    monkeypatch.setattr(deploy, "PROJECT_ROOT", tmp_path)
+
+    with pytest.raises(RuntimeError, match="Refusing to overwrite"):
+        deploy.write_build_version("2.0.2b1")
+
+    assert build_info.read_text(encoding="utf-8") == "APP_VERSION = 'local'\\n"
