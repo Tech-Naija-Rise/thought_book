@@ -207,12 +207,15 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Build the Windows Thought Book executable and installer."
     )
-    parser.add_argument("--version", action="version", version=f"%(prog)s {APP_VERSION}")
-    parser.parse_args(argv)
+    parser.add_argument(
+        "--version", default=APP_VERSION,
+        help=f"Version to embed in the installer (default: {APP_VERSION}).",
+    )
+    args = parser.parse_args(argv)
 
     try:
         check_prerequisites()
-        version = str(Version(APP_VERSION))
+        version = str(Version(args.version))
         print(f"Building Thought Book {version}...")
         exe_path = build_exe()
         print(f"Built executable: {exe_path}")
