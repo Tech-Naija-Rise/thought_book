@@ -19,7 +19,7 @@ Run the application:
 python main.py
 ```
 
-Do not use `deploy.py` as the development launch command. It is a release/build script: it changes version metadata and invokes packaging tools.
+Do not use `deploy.py` as the development launch command. It only builds the Windows executable and installer.
 
 ## Important paths
 

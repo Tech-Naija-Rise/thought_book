@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import platform
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -95,7 +94,12 @@ def artifact_paths(version: str, dist_dir: Path = DIST_DIR) -> dict[str, Path]:
     }
 
 
-def write_release_metadata(version: str, commit: str, artifacts: dict[str, Path]):
+def write_release_metadata(
+    version: str,
+    commit: str,
+    artifacts: dict[str, Path],
+    dist_dir: Path = DIST_DIR,
+):
     """Write reproducibility details and checksums beside the build outputs."""
     details = {
         "app": APP_NAME,
@@ -105,7 +109,7 @@ def write_release_metadata(version: str, commit: str, artifacts: dict[str, Path]
         "artifacts": {
             name: {
                 "file": path.name,
-                "path": str(path.relative_to(DIST_DIR)),
+                "path": str(path.relative_to(dist_dir)),
                 "size_bytes": path.stat().st_size,
                 "sha256": sha256_file(path),
             }
@@ -113,19 +117,19 @@ def write_release_metadata(version: str, commit: str, artifacts: dict[str, Path]
         },
     }
 
-    manifest_path = DIST_DIR / f"beta-release-{version}.json"
+    manifest_path = dist_dir / f"beta-release-{version}.json"
     manifest_path.write_text(
         json.dumps(details, indent=2) + "\n", encoding="utf-8"
     )
 
-    checksum_path = DIST_DIR / f"BMTB_Installer_{version}.exe.sha256"
+    checksum_path = dist_dir / f"BMTB_Installer_{version}.exe.sha256"
     installer_hash = details["artifacts"]["installer"]["sha256"]
     checksum_path.write_text(
         f"{installer_hash}  BMTB_Installer_{version}.exe\n",
         encoding="utf-8",
     )
 
-    report_path = DIST_DIR / f"beta-release-{version}.txt"
+    report_path = dist_dir / f"beta-release-{version}.txt"
     report_lines = [
         f"Thought Book beta build: {version}",
         f"Source commit: {commit}",
@@ -189,7 +193,7 @@ def prepare_beta(version: str, root: Path = PROJECT_ROOT) -> dict[str, Path]:
             "The build did not produce all expected artifacts: " + ", ".join(missing)
         )
 
-    return write_release_metadata(version, commit, artifacts)
+    return write_release_metadata(version, commit, artifacts, root / "dist")
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -53,8 +53,7 @@ def test_vault_service_reads_and_appends_both_sqlite_ciphertext_types(storage_ty
         stored_value = token.decode("ascii") if storage_type == "text" else token
 
         with closing(sqlite3.connect(copied_database)) as connection, connection:
-            # Existing fixture rows use their own vault key. Test only the
-            # controlled row while retaining the checked-in schema/config.
+            # Insert one controlled ciphertext value for this test.
             connection.execute("DELETE FROM notes")
             connection.execute(
                 "INSERT INTO notes(id, title, content, is_markdown) "

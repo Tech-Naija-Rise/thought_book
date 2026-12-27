@@ -143,6 +143,20 @@ def check_prerequisites():
             raise RuntimeError(f"Required build asset not found: {asset}")
 
 
+def write_build_version(version):
+    """Create a temporary module so the frozen app reports its beta version."""
+    build_info_path = PROJECT_ROOT / "scripts" / "build_info.py"
+    if build_info_path.exists():
+        raise RuntimeError(
+            f"Refusing to overwrite an existing build version file: {build_info_path}"
+        )
+    build_info_path.write_text(
+        f"APP_VERSION = {version!r}\n",
+        encoding="utf-8",
+    )
+    return build_info_path
+
+
 def build_exe(script_path=PROJECT_ROOT / "main.py"):
     script_path = Path(script_path).resolve()
     if not script_path.is_file():
@@ -214,10 +228,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     try:
-        check_prerequisites()
         version = str(Version(args.version))
+        check_prerequisites()
         print(f"Building Thought Book {version}...")
-        exe_path = build_exe()
+        build_info_path = write_build_version(version)
+        try:
+            exe_path = build_exe()
+        finally:
+            build_info_path.unlink(missing_ok=True)
         print(f"Built executable: {exe_path}")
 
         nsi_path, installer_name = write_nsi(version)
@@ -230,7 +248,7 @@ def main(argv=None):
         return 0
     except InvalidVersion:
         print(
-            f"Invalid APP_VERSION in scripts/constants.py: {APP_VERSION!r}",
+            f"Invalid --version value: {args.version!r}",
             file=sys.stderr,
         )
         return 1

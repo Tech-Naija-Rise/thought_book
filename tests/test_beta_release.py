@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 import beta_release
@@ -34,6 +32,7 @@ def test_write_release_metadata_records_hashes_and_source_commit(tmp_path, monke
         "2.0.2b1",
         "abc123",
         {"executable": executable, "installer": installer},
+        tmp_path,
     )
 
     assert manifest.is_file()
@@ -42,3 +41,12 @@ def test_write_release_metadata_records_hashes_and_source_commit(tmp_path, monke
     )
     assert "abc123" in manifest.read_text(encoding="utf-8")
     assert "Not published" in report.read_text(encoding="utf-8")
+
+
+
+def test_deploy_rejects_invalid_explicit_version_before_platform_checks(monkeypatch, capsys):
+    import deploy
+
+    monkeypatch.setattr(deploy.sys, "platform", "linux")
+    assert deploy.main(["--version", "not-a-version"]) == 1
+    assert "Invalid --version value" in capsys.readouterr().err
