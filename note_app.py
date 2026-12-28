@@ -175,9 +175,8 @@ QListWidget{
         self.init_ui()
         self.show()
 
-        if not self.is_premium_user():
-            threading.Thread(target=self.license_man.server_ping_and_price_get,
-                             daemon=True).start()
+        # Network access is opt-in: licence purchase and activation remain
+        # available from the Help menu, but startup never contacts the server.
 
         NOO = self.settings_manager.number_of_opens
         self.settings_manager.number_of_opens = NOO + 1
@@ -231,7 +230,8 @@ QListWidget{
         self.download_update_widget = ProgressDialog(
             self.download_update_signal, parent=self)
 
-        self.background_update_check()
+        # Do not check for updates in the background. The Help menu keeps
+        # an explicit, user-triggered update check for users who want it.
 
         if self.settings_manager.onbrd_stps_completed >= len(self.onboarding_steps):
             self.settings_manager.is_first_run = False
