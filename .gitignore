@@ -41,3 +41,4 @@ test.py
 autocompleteAI/
 
 # Keep project documentation and dependency files trackable.
+*_demo*
