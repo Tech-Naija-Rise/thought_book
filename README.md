@@ -16,7 +16,7 @@ Thought Book is a Windows desktop note-taking app designed for quick, private no
 
 ## Screenshots
 
-![Thought Book application screenshot](https://github.com/user-attachments/assets/c8acf7ca-b729-4a41-9a7c-1dcf6e091797)
+![Thought Book application screenshot](https://raw.githubusercontent.com/Tech-Naija-Rise/BMTB_webpage/main/imgs/Screenshot%202026-09-04%20081020.png)
 
 ## Get the app
 
@@ -35,8 +35,10 @@ py -3.12 -m venv .venv
 .venv\Scripts\activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-python main.py
+python dev.py
 ```
+
+Main is the file that is deployed so to test the app, the entry point is `dev.py`
 
 To build a Windows installer, install and configure the tools required by the deployment script, including NSIS, then follow [the development guide](docs/development.md). **Do not run `deploy.py` just to start the app:** it is a release/build workflow.
 

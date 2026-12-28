@@ -3,34 +3,48 @@ import re
 import threading
 
 from PyQt5 import QtCore
-from PyQt5.QtCore import QObject, QEvent, QTimer, pyqtSignal, pyqtSlot
-from scripts.auto_updater import AutoUpdater, ProgressDialog
-from scripts.database_manager import DatabaseManager
-from scripts.license_manager import LicenseManager
+from PyQt5.QtCore import QObject, QEvent, QTimer
+try:
+    from BMTB_server import BMTBServer
+except ImportError as error:
+    BMTBServer = None
+    print(f"Local API unavailable: {error}")
+
+try:
+    from scripts.auto_updater import AutoUpdater, ProgressDialog
+    from scripts.database_manager import DatabaseManager
+    from scripts.license_manager import LicenseManager
+    from scripts.premium_manager import PremiumTracker
+    from scripts.settings_manager import Settings, SettingsDialog
+    from scripts.threading_ import Signals
+    from scripts.constants import APP_PHOTO, APP_VERSION, MAX_REMINDER_ABOUT_UPGRADE, MAX_NOTE_AMOUNT, APP_NAME, NOTES_DB
+    from scripts.password_manager import PasswordManager
+
+except ImportError:
+    pass
+
 import sys
 
-# import markdown
-from scripts.constants import APP_PHOTO, APP_VERSION, MAX_REMINDER_ABOUT_UPGRADE, MAX_NOTE_AMOUNT, APP_NAME, NOTES_DB
-
-from scripts.password_manager import PasswordManager
-
+# Markdown rendering is not currently enabled.
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QFont, QIcon
 
-from PyQt5.QtWidgets import (QApplication, QMainWindow, QMenuBar, QStatusBar, QToolBar, QWidget,
-                             QTextEdit,
-                             QListWidget,
-                             QListWidgetItem,
-                             QPushButton,
-                             QAction,
-                             QHBoxLayout,
-                             QVBoxLayout,
-                             QMessageBox,
-                             QLineEdit)
-
-from scripts.premium_manager import PremiumTracker
-from scripts.settings_manager import Settings, SettingsDialog
-from scripts.threading import Signals
+from PyQt5.QtWidgets import (
+    QApplication,
+    QMainWindow,
+    QMenuBar,
+    QStatusBar,
+    QToolBar,
+    QWidget,
+    QTextEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QAction,
+    QHBoxLayout,
+    QVBoxLayout,
+    QMessageBox,
+    QLineEdit, QSplitter, QSizePolicy)
 
 
 class ActivityMonitor(QObject):
@@ -72,13 +86,29 @@ class OnBoardingTracker(QObject):
 
 
 class NoteApp(QMainWindow):
+    """Main Thought Book window and owner of the vault/API lifecycle."""
 
-    def __init__(self, parent: QApplication):
+    api_unlock_requested = QtCore.pyqtSignal()
+
+    def __init__(self, parent: QApplication=None, is_dev=True):
         super().__init__()
         self.master = parent
 
-        self.db = DatabaseManager()
-        self.settings_manager = Settings(self.db)
+        self.is_dev = is_dev
+        self.db = DatabaseManager(is_dev_db=self.is_dev)
+        self.api_server = None
+        if BMTBServer is not None:
+            try:
+                self.api_server = BMTBServer()
+            except Exception as error:
+                print(f"Local API could not initialize: {error}")
+        # Server-thread requests must cross into Qt through a queued signal.
+        self.api_unlock_requested.connect(self.lock_app)
+        if self.api_server is not None:
+            self.api_server.set_unlock_request_handler(
+                self.api_unlock_requested.emit)
+        
+        self.settings_manager = Settings(self.db,is_dev=self.is_dev)
         self.premium_tracker = PremiumTracker(self)
         self.autoupdate_checker = AutoUpdater(self)
 
@@ -145,9 +175,8 @@ QListWidget{
         self.init_ui()
         self.show()
 
-        if not self.is_premium_user():
-            threading.Thread(target=self.license_man.server_ping_and_price_get,
-                             daemon=True).start()
+        # Network access is opt-in: licence purchase and activation remain
+        # available from the Help menu, but startup never contacts the server.
 
         NOO = self.settings_manager.number_of_opens
         self.settings_manager.number_of_opens = NOO + 1
@@ -181,8 +210,7 @@ QListWidget{
             "create_one_note",
             "write",
             "manually_lock",
-            "unlock",
-            "congrats"
+            "unlock"
         ]
 
         # ==================AUTO-UPDATE-CHECK================
@@ -202,13 +230,16 @@ QListWidget{
         self.download_update_widget = ProgressDialog(
             self.download_update_signal, parent=self)
 
-        self.background_update_check()
+        # Do not check for updates in the background. The Help menu keeps
+        # an explicit, user-triggered update check for users who want it.
 
         if self.settings_manager.onbrd_stps_completed >= len(self.onboarding_steps):
             self.settings_manager.is_first_run = False
 
         if self.settings_manager.is_first_run:
-            self.begin_onboarding()
+            completed = self.settings_manager.onbrd_stps_completed
+            next_step = self.onboarding_steps[max(0, min(completed, len(self.onboarding_steps) - 1))]
+            self.begin_onboarding(next_step)
         else:
             if self.settings_manager.require_password:
                 # 'and' another check (because this reg key can easily be manipulated.)
@@ -241,7 +272,7 @@ QListWidget{
         # "congrats"
         # Onboarding process
 
-        if self.settings_manager.onbrd_stps_completed > len(self.onboarding_steps):
+        if self.settings_manager.onbrd_stps_completed >= len(self.onboarding_steps):
             self.settings_manager.is_first_run = False
 
         print(next_step)
@@ -278,10 +309,19 @@ Your Password will be used to encrypt all your notes.
                 "Ensure you remember your password and hint, once you forget them, the only way to reset it is to delete all your notes.")
             a.setIcon(a.Icon.Warning)
             go_back = a.addButton("Go back", a.ButtonRole.NoRole)
+            went_back = [False]
+
+            def go_back_to_password():
+                went_back[0] = True
+                self.begin_onboarding("set_password")
+
             go_back.clicked.connect(
-                lambda: self.begin_onboarding("set_password"))
+                go_back_to_password)
             a.addButton("Next", a.ButtonRole.AcceptRole)
             a.exec()
+
+            if went_back[0]:
+                return
 
             self.settings_manager.onbrd_stps_completed += 1
             self.begin_onboarding("create_one_note")
@@ -374,35 +414,9 @@ Instead, lock all your notes in {APP_NAME}.""")
             self.lock_app_btn.setStyleSheet("")
             self.lock_app_btn.clicked.connect(self.lock_app)
             self.refresh_notes_list()
-
-            a = QMessageBox(self)
-            a.setWindowTitle("Well Done and Welcome")
-            a.setText(
-                f"Welcome to {APP_NAME}!")
-            a.setIcon(a.Icon.Information)
-            a.addButton("Start Writing", a.ButtonRole.AcceptRole)
-            a.exec()
-
-            self.settings_manager.onbrd_stps_completed += 1
-            self.begin_onboarding("congrat")
-
-        elif "congrat" == next_step:
-            self.title_entry.blockSignals(False)
-            self.editor.blockSignals(False)
-            self.editor.setPlaceholderText("Think...")
-            if not self.is_premium_user():
-                a = QMessageBox(self)
-                a.setWindowTitle(f"Support {APP_NAME}")
-                a.setText(
-                    f"Before you go on, consider supporting the cause of creating more offline-friendly and private software for people with unreliable internet and people who want privacy.")
-                a.setIcon(a.Icon.Information)
-                support = a.addButton(
-                    f"Support {APP_NAME}", a.ButtonRole.YesRole)
-                support.clicked.connect(self.open_license_buy)
-                a.addButton("Skip", a.ButtonRole.NoRole)
-                a.exec()
-
-            self.settings_manager.onbrd_stps_completed += 1
+            self._unlock_internal_api()
+            self.settings_manager.onbrd_stps_completed = len(self.onboarding_steps)
+            self.settings_manager.is_first_run = False
 
     def get_all_notes_with_contents(self):
         """for search"""
@@ -464,8 +478,15 @@ Instead, lock all your notes in {APP_NAME}.""")
         sidebar_layout.setContentsMargins(0, 0, 0, 0)
         sidebar_layout.setSpacing(0)
 
+        self.notes_toggle_btn = QPushButton("☰")
+        self.notes_toggle_btn.setToolTip("Hide or show the notes list")
+        self.notes_toggle_btn.clicked.connect(self.toggle_notes_sidebar)
+        sidebar_layout.addWidget(self.notes_toggle_btn)
+
         notes_list_sidebar = QWidget()
-        notes_list_sidebar.setFixedWidth(250)
+        notes_list_sidebar.setMinimumWidth(160)
+        notes_list_sidebar.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
+        self.notes_list_sidebar = notes_list_sidebar
 
         notes_list_sidebar_layout = QVBoxLayout(notes_list_sidebar)
         notes_list_sidebar_layout.setContentsMargins(0, 0, 0, 0)
@@ -540,7 +561,11 @@ Instead, lock all your notes in {APP_NAME}.""")
         sidebar_layout.addWidget(self.settings_button)
 
         main_layout.addWidget(sidebar)
-        main_layout.addWidget(notes_list_sidebar)
+
+        # The splitter lets users resize the notes list without affecting note content.
+        self.notes_splitter = QSplitter(Qt.Horizontal, self)
+        self.notes_splitter.setChildrenCollapsible(False)
+        self.notes_splitter.addWidget(notes_list_sidebar)
 
         # ===========================
         # Workspace
@@ -548,6 +573,8 @@ Instead, lock all your notes in {APP_NAME}.""")
 
         workspace = QWidget()
         self.stack = QVBoxLayout(workspace)
+        self.stack.setContentsMargins(0, 0, 0, 0)
+        self.stack.setSpacing(0)
 
         # Editor
 
@@ -568,12 +595,16 @@ Instead, lock all your notes in {APP_NAME}.""")
         self.editor.setFontPointSize(self.main_text_size)
         self.editor.setFont(self.editor_font)
 
+        self.title_entry.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.editor.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.stack.addWidget(self.title_entry)
-        self.stack.addWidget(self.editor)
+        self.stack.addWidget(self.editor, 1)
 
-        # workspace_layout.addWidget(self.stack)
-
-        main_layout.addWidget(workspace)
+        self.notes_splitter.addWidget(workspace)
+        self.notes_splitter.setStretchFactor(0, 0)
+        self.notes_splitter.setStretchFactor(1, 1)
+        self.notes_splitter.setSizes([250, 900])
+        main_layout.addWidget(self.notes_splitter, 1)
 
         # ===========================
         # Central Widget
@@ -650,7 +681,9 @@ color:#eee;
 
         def enpass():
             self.settings_dialog = SettingsDialog(
-                self.db, PasswordManager, parent=self)
+                self.db, PasswordManager, 
+                parent=self, 
+                is_dev=self.is_dev)
             self.settings_dialog.manage_pass_request_at_startup()
             if self.settings_manager.require_password:
                 self.inform_user(
@@ -662,7 +695,9 @@ color:#eee;
 
         def enautolock():
             self.settings_dialog = SettingsDialog(
-                self.db, PasswordManager, parent=self)
+                self.db, PasswordManager, 
+                parent=self,
+                is_dev=self.is_dev)
 
             self.settings_dialog.manage_autolock_setup()
             if self.settings_manager.autolock_enabled:
@@ -683,12 +718,20 @@ color:#eee;
         self.statusArea.addPermanentWidget(self.enablePassword)
         self.statusArea.addPermanentWidget(self.enableAutolock)
 
+    def toggle_notes_sidebar(self):
+        """Hide or restore the notes list while keeping its contents intact."""
+        visible = self.notes_list_sidebar.isVisible()
+        self.notes_list_sidebar.setVisible(not visible)
+        self.notes_toggle_btn.setToolTip(
+            "Show the notes list" if visible else "Hide the notes list"
+        )
+
     def start_autolock_engine(self):
         # Autolock Timer
         if self.settings_manager.autolock_enabled:
             if self.is_premium_user():
                 self._install_autolock_timer()
-    
+
     def _install_autolock_timer(self):
         """Instantiate the autolock timer: This is for when autolock is turned on, everytime the setting is true, whether from settings or from reading from the reg, then this is what instantiates the timer, so that the user doesn't have to restart the app for timer to take effect"""
         self.autolock_timer.timeout.connect(self.lock_app)
@@ -826,12 +869,15 @@ color:#eee;
 
     def open_settings_dialog(self):
         self.settings_dialog = SettingsDialog(
-            self.db, PasswordManager, parent=self)
+            self.db, PasswordManager, parent=self, 
+            api_server=self.api_server, 
+            is_dev=self.is_dev)
         self.settings_dialog.accepted.connect(self.after_settings_exit)
         self.settings_dialog.rejected.connect(self.after_settings_exit)
         self.settings_dialog.exec()
 
     def lock_app(self, optional_msg=""):
+        """Clear the UI and API key, then prompt for the next unlock."""
         self.editor.blockSignals(True)
         self.title_entry.blockSignals(True)
         self.autolock_timer.blockSignals(True)
@@ -839,6 +885,8 @@ color:#eee;
         self.editor.clear()
         self.title_entry.clear()
         self.current_note_id = None
+        if self.api_server is not None:
+            self.api_server.lock()
         self.lock.lock_DEK()
 
         # make a new instance so that any data saved from the
@@ -875,14 +923,15 @@ color:#eee;
                     self.lock_app_btn.hide()
 
     def unlock_app(self):
-        self.db = DatabaseManager()
+        """Refresh the database/UI and make the current DEK available to API."""
+        self.db = DatabaseManager(is_dev_db=self.is_dev)
         self.refresh_notes_list()
+        self._unlock_internal_api()
         # self.refresh_actions_UI()
         self.editor.setFocus()
         self.editor.blockSignals(False)
         self.title_entry.blockSignals(False)
         self.autolock_timer.blockSignals(False)
-
 
     def after_settings_exit(self):
         """After we exit settings, this func will refresh the UI by checking all setting and applying those changes"""
@@ -1232,7 +1281,7 @@ color:#eee;
     def confirm_exit_without_protection(self):
         """Always check when exiting, whether protection is on or not, warn the user to turn on protection if warn if not protected setting is on else, just exit like that."""
         # If warn_if_not_protected is on then check
-        
+
         if self.settings_manager.warn_if_unprotected:
             print("about to warn", self.settings_manager.require_password)
             if not self.settings_manager.require_password:
@@ -1242,18 +1291,42 @@ color:#eee;
                 self.ask_question(
                     "Warning: Not Password Protected",
                     f"Warning: Anyone can access your notes, the next time {APP_NAME} is opened.\n\nAre you sure you want to exit without protection?")
-                
 
     def abouttoquit(self):
-        """What to do when user is leaving"""
+        """Warn if necessary and stop the local API before the process exits."""
         self.confirm_exit_without_protection()
+        if self.api_server is not None:
+            self.api_server.stop()
         print("bye")
+
+    def _unlock_internal_api(self):
+        """Make the current in-memory vault key available to the local API.
+
+        API startup failure is intentionally non-fatal to the desktop editor.
+        """
+        if self.api_server is None:
+            return
+        try:
+            self.api_server.unlock(self.lock.crypto.dek)
+        except Exception as error:
+            # API availability must never prevent the desktop app from opening.
+            print(f"Local API could not start: {error}")
 
 
 def main():
+    """Create the Qt application, show Thought Book, and run its event loop."""
     app = QApplication(sys.argv)
     app.setWindowIcon(QIcon(str(APP_PHOTO)))
-    window = NoteApp(app)
+    window = NoteApp(app, is_dev=False)
+    app.aboutToQuit.connect(window.abouttoquit)
+    window.setWindowIcon(QIcon(str(APP_PHOTO)))
+    sys.exit(app.exec_())
+
+def dev():
+    """This is for dev only"""
+    app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(APP_PHOTO)))
+    window = NoteApp(app, is_dev=True)
     app.aboutToQuit.connect(window.abouttoquit)
     window.setWindowIcon(QIcon(str(APP_PHOTO)))
     sys.exit(app.exec_())
