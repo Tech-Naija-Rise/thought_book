@@ -33,11 +33,7 @@ APP_NAME = "Thought Book"
 # for now, manually change
 # the version to match the
 # update.json and the deploy.
-try:
-    # deploy.py creates this module only while freezing a versioned release build.
-    from .build_info import APP_VERSION
-except ImportError:
-    APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 APP_SHORT_NAME = "BMTB"
 
 

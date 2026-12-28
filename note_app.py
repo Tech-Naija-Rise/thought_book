@@ -4,11 +4,6 @@ import threading
 
 from PyQt5 import QtCore
 from PyQt5.QtCore import QObject, QEvent, QTimer
-try:
-    from BMTB_server import BMTBServer
-except ImportError as error:
-    BMTBServer = None
-    print(f"Local API unavailable: {error}")
 
 try:
     from scripts.auto_updater import AutoUpdater, ProgressDialog
@@ -97,16 +92,7 @@ class NoteApp(QMainWindow):
         self.is_dev = is_dev
         self.db = DatabaseManager(is_dev_db=self.is_dev)
         self.api_server = None
-        if BMTBServer is not None:
-            try:
-                self.api_server = BMTBServer()
-            except Exception as error:
-                print(f"Local API could not initialize: {error}")
-        # Server-thread requests must cross into Qt through a queued signal.
-        self.api_unlock_requested.connect(self.lock_app)
-        if self.api_server is not None:
-            self.api_server.set_unlock_request_handler(
-                self.api_unlock_requested.emit)
+        
         
         self.settings_manager = Settings(self.db,is_dev=self.is_dev)
         self.premium_tracker = PremiumTracker(self)
