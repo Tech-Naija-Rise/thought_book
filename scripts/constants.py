@@ -5,6 +5,7 @@ import json
 import uuid
 import logging
 from pathlib import Path
+import sys
 
 
 __all__ = [
@@ -30,10 +31,16 @@ lQIDAQAB
 
 # --- App Info ---
 APP_NAME = "Thought Book"
-# for now, manually change
-# the version to match the
-# update.json and the deploy.
+# Source version fallback; deploy.py injects a build-specific version module.
 APP_VERSION = "2.0.1"
+try:
+    # deploy.py creates this module only for a versioned frozen build.
+    from .build_info import APP_VERSION as _BUILD_APP_VERSION
+except ModuleNotFoundError as error:
+    if error.name != f"{__package__}.build_info":
+        raise
+else:
+    APP_VERSION = _BUILD_APP_VERSION
 APP_SHORT_NAME = "BMTB"
 
 
@@ -41,16 +48,13 @@ APP_SHORT_NAME = "BMTB"
 # Always have this in other BM apps
 def resource_path(relative_path="") -> Path:
     """Return a resource path in either a PyInstaller build or source checkout."""
-    try:
-        # will run when Deployed
-        base_path = Path("_internal") / "data" / relative_path
-        if not base_path.exists():
-            raise TypeError
-    except TypeError:
-        # Means it is run in debug mode
+    if getattr(sys, "frozen", False):
+        # PyInstaller stores bundled data under _MEIPASS even when the process
+        # was started with a working directory outside the installation folder.
+        base_path = Path(sys._MEIPASS) / "data"
+    else:
         base_path = Path(__file__).resolve().parent.parent
-
-    return base_path
+    return base_path / relative_path
 
 
 # --- Main Folders ---

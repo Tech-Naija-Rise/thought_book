@@ -26,6 +26,7 @@ NSIS_INSTALLER_TEMPLATE = r"""
 Name "{APP_FULLNAME}"
 OutFile "dist\{finished_app_installer}"
 InstallDir "$LOCALAPPDATA\BM\{APP_SHORT_NAME}"
+InstallDirRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\{APP_NAME}" "InstallLocation"
 RequestExecutionLevel user  ; 🚫 No admin rights, per-user only
 
 ;--------------------------------
@@ -37,6 +38,7 @@ RequestExecutionLevel user  ; 🚫 No admin rights, per-user only
 !define MUI_HEADERIMAGE_BITMAP ".\\imgs\\banner_h.bmp"
 !define MUI_WELCOMEFINISHPAGE_BITMAP ".\\imgs\\banner_v.bmp"
 !define MUI_UNFINISHPAGE_BITMAP ".\\imgs\\banner_v.bmp"
+!define MUI_WELCOMEPAGE_TEXT "Close Thought Book before installing or updating so Windows can replace its files."
 BrandingText "TNR Software"
 
 ; Finish Page Launch Configuration (Updated to use a function for reliability)
@@ -61,6 +63,9 @@ FunctionEnd
 
 ;--------------------------------
 Section "Install"
+    ; Never allow a locked application file to be skipped, which could leave
+    ; a mixture of old and new application files after an update.
+    AllowSkipFiles off
     SetOutPath "$INSTDIR"
     File "dist\{APP_FULLNAME}\{APP_FULLNAME}.exe"
     File /r "dist\{APP_FULLNAME}\_internal"
@@ -115,8 +120,11 @@ Section "Uninstall"
     ; Remove BMTB registry branch only
     DeleteRegKey HKCU "Software\BM\BMTB"
 
-    ; Remove installed application files
-    RMDir /r "$INSTDIR"
+    ; Remove only files and directories owned by this application.
+    RMDir /r "$INSTDIR\_internal"
+    Delete "$INSTDIR\{APP_FULLNAME}.exe"
+    Delete "$INSTDIR\Uninstall_{APP_SHORT_NAME}.exe"
+    RMDir "$INSTDIR"
 
 SectionEnd
 

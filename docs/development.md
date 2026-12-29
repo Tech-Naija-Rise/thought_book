@@ -36,13 +36,15 @@ Read [architecture.md](architecture.md) before moving modules or changing import
 
 The deployment script expects Windows packaging tools, including PyInstaller and NSIS (`makensis`). It is intended for maintainers preparing a release, not for first-time setup.
 
-The deployment script only builds the executable and installer. It accepts an explicit
-PEP 440 version with `--version`; it does not create tags, publish releases, or edit
-`update.json`.
+The deployment script builds the executable and installer. Pass an explicit PEP 440
+version with `--version` when building a release, for example:
 
-For beta preparation, use the separate `beta_release.py` release gate described in
-[Testing](testing.md). Run it only after the changes have been merged to an up-to-date,
-clean `main` branch. It requires Windows, Python 3.12+, PyInstaller, and NSIS.
+```cmd
+python deploy.py --version 2.0.2b1
+```
+
+It does not create tags, publish releases, or edit `update.json`. It requires Windows,
+Python 3.12+, PyInstaller, and NSIS.
 
 ## Development rules
 
