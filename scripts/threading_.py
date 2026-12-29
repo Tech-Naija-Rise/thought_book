@@ -8,4 +8,5 @@ class Signals(QObject):
     update_percent = pyqtSignal(int)
     update_cancelled = pyqtSignal()
     finished = pyqtSignal()
+    error = pyqtSignal()
 

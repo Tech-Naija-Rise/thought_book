@@ -5,18 +5,22 @@ import threading
 from PyQt5 import QtCore
 from PyQt5.QtCore import QObject, QEvent, QTimer
 
-try:
-    from scripts.auto_updater import AutoUpdater, ProgressDialog
-    from scripts.database_manager import DatabaseManager
-    from scripts.license_manager import LicenseManager
-    from scripts.premium_manager import PremiumTracker
-    from scripts.settings_manager import Settings, SettingsDialog
-    from scripts.threading_ import Signals
-    from scripts.constants import APP_PHOTO, APP_VERSION, MAX_REMINDER_ABOUT_UPGRADE, MAX_NOTE_AMOUNT, APP_NAME, NOTES_DB
-    from scripts.password_manager import PasswordManager
-
-except ImportError:
-    pass
+from scripts.constants import (
+    TNR_BMTB_WEBPAGE,
+    APP_VERSION,
+    MAX_REMINDER_ABOUT_UPGRADE,
+    MAX_NOTE_AMOUNT,
+    APP_NAME,
+    APP_PHOTO,
+    APP_SHORT_NAME, 
+)
+from scripts.auto_updater import AutoUpdater
+from scripts.database_manager import DatabaseManager
+from scripts.license_manager import LicenseManager
+from scripts.premium_manager import PremiumTracker
+from scripts.settings_manager import Settings, SettingsDialog
+from scripts.threading_ import Signals
+from scripts.password_manager import PasswordManager
 
 import sys
 
@@ -85,16 +89,15 @@ class NoteApp(QMainWindow):
 
     api_unlock_requested = QtCore.pyqtSignal()
 
-    def __init__(self, parent: QApplication=None, is_dev=True):
+    def __init__(self, parent: QApplication = None, is_dev=True):
         super().__init__()
         self.master = parent
 
         self.is_dev = is_dev
         self.db = DatabaseManager(is_dev_db=self.is_dev)
         self.api_server = None
-        
-        
-        self.settings_manager = Settings(self.db,is_dev=self.is_dev)
+
+        self.settings_manager = Settings(self.db, is_dev=self.is_dev)
         self.premium_tracker = PremiumTracker(self)
         self.autoupdate_checker = AutoUpdater(self)
 
@@ -201,7 +204,6 @@ QListWidget{
 
         # ==================AUTO-UPDATE-CHECK================
         # We want to check if there are any updates, then we prompt
-        self.silent_update_signal = Signals()
         self.loud_update_signal = Signals()
         self.download_update_signal = Signals()
 
@@ -209,22 +211,20 @@ QListWidget{
         self.loud_update_signal.progress.connect(
             lambda: print("Obvi Checking update"))
 
-        self.silent_update_signal.finished.connect(self.silent_update_notify)
-        self.silent_update_signal.progress.connect(
-            lambda: print("Silently Checking update"))
+        self.download_update_signal.finished.connect(
+            lambda: self.inform_user(f"{APP_NAME} woke your browser up to the update site."))
 
-        self.download_update_widget = ProgressDialog(
-            self.download_update_signal, parent=self)
-
-        # Do not check for updates in the background. The Help menu keeps
-        # an explicit, user-triggered update check for users who want it.
+        self.download_update_signal.error.connect(
+            lambda: self.inform_user(
+                f"Failed to open download site, please open {TNR_BMTB_WEBPAGE} in your browser to update.", for_secs=15))
 
         if self.settings_manager.onbrd_stps_completed >= len(self.onboarding_steps):
             self.settings_manager.is_first_run = False
 
         if self.settings_manager.is_first_run:
             completed = self.settings_manager.onbrd_stps_completed
-            next_step = self.onboarding_steps[max(0, min(completed, len(self.onboarding_steps) - 1))]
+            next_step = self.onboarding_steps[max(
+                0, min(completed, len(self.onboarding_steps) - 1))]
             self.begin_onboarding(next_step)
         else:
             if self.settings_manager.require_password:
@@ -401,7 +401,8 @@ Instead, lock all your notes in {APP_NAME}.""")
             self.lock_app_btn.clicked.connect(self.lock_app)
             self.refresh_notes_list()
             self._unlock_internal_api()
-            self.settings_manager.onbrd_stps_completed = len(self.onboarding_steps)
+            self.settings_manager.onbrd_stps_completed = len(
+                self.onboarding_steps)
             self.settings_manager.is_first_run = False
 
     def get_all_notes_with_contents(self):
@@ -471,7 +472,8 @@ Instead, lock all your notes in {APP_NAME}.""")
 
         notes_list_sidebar = QWidget()
         notes_list_sidebar.setMinimumWidth(160)
-        notes_list_sidebar.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
+        notes_list_sidebar.setSizePolicy(
+            QSizePolicy.Preferred, QSizePolicy.Expanding)
         self.notes_list_sidebar = notes_list_sidebar
 
         notes_list_sidebar_layout = QVBoxLayout(notes_list_sidebar)
@@ -581,7 +583,8 @@ Instead, lock all your notes in {APP_NAME}.""")
         self.editor.setFontPointSize(self.main_text_size)
         self.editor.setFont(self.editor_font)
 
-        self.title_entry.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.title_entry.setSizePolicy(
+            QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.editor.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.stack.addWidget(self.title_entry)
         self.stack.addWidget(self.editor, 1)
@@ -667,8 +670,8 @@ color:#eee;
 
         def enpass():
             self.settings_dialog = SettingsDialog(
-                self.db, PasswordManager, 
-                parent=self, 
+                self.db, PasswordManager,
+                parent=self,
                 is_dev=self.is_dev)
             self.settings_dialog.manage_pass_request_at_startup()
             if self.settings_manager.require_password:
@@ -681,7 +684,7 @@ color:#eee;
 
         def enautolock():
             self.settings_dialog = SettingsDialog(
-                self.db, PasswordManager, 
+                self.db, PasswordManager,
                 parent=self,
                 is_dev=self.is_dev)
 
@@ -724,63 +727,12 @@ color:#eee;
         self._set_autolock_timer_interval()
         self.master.installEventFilter(self.autolock_event_listener)
 
-    def loader(self, percent: int):
-        self.download_update_widget.update_progress(percent,
-                                                    f"Updating {APP_NAME}...")
-        self.master.processEvents()
-
-    def clean_up_cancelled_download(self):
-        self.download_update_widget.close()
-        self.autoupdate_checker.cleanup_cancelled_download()
-        self.inform_user("Update Cancelled")
-
-    def download_update(self):
-        """What to do when the user hits the update app btn"""
-
-        self.download_update_signal.finished.connect(self.launch_installer)
-        self.download_update_signal.update_percent.connect(
-            lambda e: self.loader(e))
-        self.download_update_signal.update_cancelled.connect(
-            self.clean_up_cancelled_download)
-
-        download_thread = threading.Thread(target=self.autoupdate_checker.download_update, args=(
-            self.download_update_signal,), daemon=True, name="download_thread")
-
-        download_thread.start()
-        self.download_update_widget.exec()
-
-    def launch_installer(self):
-        print("Launching installer")
-        self.autoupdate_checker.launch_installer()
-
-    def background_update_check(self):
-        """Silently Give notification for the availability"""
-        # Assume everything is silent.
-
-        silent_update_checker = threading.Thread(
-            target=self.autoupdate_checker._check, name="background_check_thread", args=(self.silent_update_signal,), daemon=True)
-        silent_update_checker.start()
-
     def obvi_update_check(self):
         """Give notification for the availability"""
         self.inform_user("Checking for updates now...")
         loud_update_checker = threading.Thread(
             target=self.autoupdate_checker._check, args=(self.loud_update_signal,), name="obvious_check_thread", daemon=True)
         loud_update_checker.start()
-
-    def silent_update_notify(self):
-        if self.autoupdate_checker.get_update_available():
-            self.inform_user(
-                f"Update available. Your {APP_NAME} needs an update to stay secure.")
-            self.update_btn.show()
-        elif self.autoupdate_checker.get_update_available() is False:
-            # self.inform_user("No update available yet")
-            self.update_btn.hide()
-        elif self.autoupdate_checker.get_update_available() is None:
-            # silently fail.
-            # self.inform_user("No connection to check for updates")
-            print("No internet")
-            pass
 
     def loud_update_notify(self):
         if self.autoupdate_checker.get_update_available():
@@ -790,25 +742,31 @@ color:#eee;
             a.setText(
                 f"{APP_NAME} needs an update. Do you want to install updates now?\n\n")
             update = a.addButton("Yes", a.ButtonRole.AcceptRole)
-            # Do the actual download. same as the subtle statusArea button
+
             update.clicked.connect(self.download_update)
             a.addButton("No", a.ButtonRole.RejectRole)
             a.exec()
         elif self.autoupdate_checker.get_update_available() is False:
+            self.inform_user(f"Your {APP_NAME} is Up to Date")
             a = QMessageBox.information(None, f"{APP_NAME} is Up to Date",
                                         f"{APP_NAME} is Up to date.")
         else:
             QMessageBox.critical(
                 None, "Something happened", f"Update checking encountered a problem, might be from our server or an internet connection problem. Try checking for updates later.")
+            self.inform_user(
+                f"Something tragic happened to the request on its way to the internet", "#f91c1c")
+
+    def download_update(self):
+        """Manually open user's browser to the website"""
+        self.inform_user("Will open browser for update...")
+        loud_update_checker = threading.Thread(
+            target=self.autoupdate_checker.open_download_site, args=(self.download_update_signal,), name="obvious_check_thread", daemon=True)
+        loud_update_checker.start()
+        pass
 
     def open_license_buy(self):
         """Manage Licenser"""
-
         self.license_man._show_license_window()
-
-    def open_donation_box(self):
-        # What is the ruling on asking for donations
-        pass
 
     def ask_question(self, title, message, type_="info"):
         """Usage: 
@@ -855,8 +813,8 @@ color:#eee;
 
     def open_settings_dialog(self):
         self.settings_dialog = SettingsDialog(
-            self.db, PasswordManager, parent=self, 
-            api_server=self.api_server, 
+            self.db, PasswordManager, parent=self,
+            api_server=self.api_server,
             is_dev=self.is_dev)
         self.settings_dialog.accepted.connect(self.after_settings_exit)
         self.settings_dialog.rejected.connect(self.after_settings_exit)
@@ -1307,6 +1265,7 @@ def main():
     app.aboutToQuit.connect(window.abouttoquit)
     window.setWindowIcon(QIcon(str(APP_PHOTO)))
     sys.exit(app.exec_())
+
 
 def dev():
     """This is for dev only"""
