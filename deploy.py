@@ -211,8 +211,6 @@ def write_nsi(version):
             APP_INTERNAL_DIR=DIST_DIR / APP_FULLNAME / "_internal",
             APP_SHORT_NAME=APP_SHORT_NAME,
             finished_app_installer=finished_app_installer,
-            APP_BANNER_H=PROJECT_ROOT / "imgs" / "banner_h.bmp",
-            APP_BANNER_V=PROJECT_ROOT / "imgs" / "banner_v.bmp",
         ),
         encoding="utf-8",
     )
