@@ -1,4 +1,4 @@
-# deploy.py
+# Windows executable and installer build workflow.
 import argparse
 import importlib.util
 import shutil
@@ -7,9 +7,11 @@ import subprocess
 import sys
 from packaging.version import InvalidVersion, Version
 
-from scripts.constants import APP_NAME, APP_SHORT_NAME, APP_VERSION
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+from scripts.constants import APP_NAME, APP_SHORT_NAME, APP_VERSION
 DIST_DIR = PROJECT_ROOT / "dist"
 BUILD_DIR = PROJECT_ROOT / "build"
 APP_ICON = PROJECT_ROOT / "imgs" / "logo.ico"

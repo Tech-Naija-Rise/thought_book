@@ -25,7 +25,9 @@ thought_book/
 ├── tests/                    # Automated tests
 ├── main.py                   # Application entry point
 ├── note_app.py               # Main PyQt5 application window
-├── deploy.py                 # Windows executable and installer build workflow
+├── release/                  # Maintainer release tooling
+│   ├── deploy.py              # Windows executable and installer build workflow
+│   └── publish_release.py     # Tag and upload a draft GitHub release
 ├── installer_template.py     # Installer template helper
 ├── ico_maker.py              # Standalone icon conversion utility
 ├── requirements.txt          # Application and packaging dependencies
