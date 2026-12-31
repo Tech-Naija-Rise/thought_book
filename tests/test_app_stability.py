@@ -163,6 +163,26 @@ def test_autosave_persists_empty_note_content_and_updated_title(window):
     assert window.decrypt(window.lock.crypto.dek, encrypted_content) == ""
 
 
+def test_shutdown_flushes_pending_autosave_before_exit(window, monkeypatch):
+    """Closing the app must persist edits whose debounce timer has not fired."""
+    window.title_entry.setText("Pending save")
+    window.editor.setPlainText("Initial content")
+    window.auto_save_note()
+    note_id = window.current_note_id
+    assert note_id is not None
+
+    window.editor.setPlainText("Last-minute edit")
+    window.trigger_autosave()
+    assert window.autosave_timer.isActive()
+
+    monkeypatch.setattr(window, "confirm_exit_without_protection", lambda: None)
+    window.abouttoquit()
+
+    assert not window.autosave_timer.isActive()
+    encrypted_content = window.db.get_note_content(note_id)[1]
+    assert window.decrypt(window.lock.crypto.dek, encrypted_content) == "Last-minute edit"
+
+
 def test_password_dialog_encrypts_vault_and_accepts_only_correct_password(
     window, monkeypatch
 ):

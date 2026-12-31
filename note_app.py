@@ -1238,7 +1238,11 @@ color:#eee;
                     f"Warning: Anyone can access your notes, the next time {APP_NAME} is opened.\n\nAre you sure you want to exit without protection?")
 
     def abouttoquit(self):
-        """Warn if necessary and stop the local API before the process exits."""
+        """Save pending editor changes, warn if needed, and stop the local API."""
+        if self.autosave_timer.isActive():
+            self.autosave_timer.stop()
+            self.auto_save_note()
+
         self.confirm_exit_without_protection()
         if self.api_server is not None:
             self.api_server.stop()
