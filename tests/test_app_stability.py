@@ -145,6 +145,24 @@ def test_window_sidebar_zoom_and_autosave_controls_work(window, qapp):
     assert window.autosave_timer.isActive()
 
 
+def test_autosave_persists_empty_note_content_and_updated_title(window):
+    """Clearing a note must replace its old encrypted body, not leave stale text."""
+    window.title_entry.setText("Original title")
+    window.editor.setPlainText("Text that will be deleted")
+    window.auto_save_note()
+
+    note_id = window.current_note_id
+    assert note_id is not None
+
+    window.title_entry.setText("Updated title")
+    window.editor.clear()
+    window.auto_save_note()
+
+    saved_title, encrypted_content = window.db.get_note_content(note_id)
+    assert saved_title == "Updated title"
+    assert window.decrypt(window.lock.crypto.dek, encrypted_content) == ""
+
+
 def test_password_dialog_encrypts_vault_and_accepts_only_correct_password(
     window, monkeypatch
 ):

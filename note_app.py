@@ -986,23 +986,24 @@ color:#eee;
 
         self.editor.setFontPointSize(self.main_text_size)
 
-        # ensure there's something before saving.
-        if c_content:
-            c_content = self.encrypt(
-                self.lock.crypto.dek, c_content)
-
-            if not c_title:
-                self.title_entry.setText("Untitled")
-
-            assert self.db is not None
-            self.db.save_note_content(
-                self.current_note_id,
-                c_title,
-                c_content.decode())
-
         if self.current_note_id is None:
             self.create_new_note()
             return
+
+        if not c_title:
+            c_title = "Untitled"
+            self.title_entry.setText(c_title)
+
+        # Encrypt and persist empty content too. Otherwise deleting all text
+        # leaves the previous encrypted note body in the database.
+        encrypted_content = self.encrypt(
+            self.lock.crypto.dek, c_content)
+
+        assert self.db is not None
+        self.db.save_note_content(
+            self.current_note_id,
+            c_title,
+            encrypted_content.decode())
 
         self.refresh_notes_list()
 
