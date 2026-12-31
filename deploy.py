@@ -35,9 +35,9 @@ RequestExecutionLevel user  ; 🚫 No admin rights, per-user only
 !define MUI_ICON "{APP_ICON}"
 !define MUI_UNICON "{APP_ICON}"
 !define MUI_HEADERIMAGE
-!define MUI_HEADERIMAGE_BITMAP ".\\imgs\\banner_h.bmp"
-!define MUI_WELCOMEFINISHPAGE_BITMAP ".\\imgs\\banner_v.bmp"
-!define MUI_UNFINISHPAGE_BITMAP ".\\imgs\\banner_v.bmp"
+!define MUI_HEADERIMAGE_BITMAP "{APP_BANNER_H}"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "{APP_BANNER_V}"
+!define MUI_UNFINISHPAGE_BITMAP "{APP_BANNER_V}"
 !define MUI_WELCOMEPAGE_TEXT "Close Thought Book before installing or updating so Windows can replace its files."
 BrandingText "TNR Software"
 
@@ -207,6 +207,8 @@ def write_nsi(version):
             APP_ICON=APP_ICON,
             APP_SHORT_NAME=APP_SHORT_NAME,
             finished_app_installer=finished_app_installer,
+            APP_BANNER_H=PROJECT_ROOT / "imgs" / "banner_h.bmp",
+            APP_BANNER_V=PROJECT_ROOT / "imgs" / "banner_v.bmp",
         ),
         encoding="utf-8",
     )
