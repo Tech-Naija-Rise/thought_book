@@ -110,23 +110,29 @@ class DatabaseManager:
 
     def create_note(self, title, content):
         """Insert a note and return SQLite's generated integer ID."""
-        self.cursor.execute("""
-            INSERT INTO notes(title, content, is_markdown)
-            VALUES(?, ?, 1)
-        """, (title, content,))
-
-        self.conn.commit()
-        return self.cursor.lastrowid
+        try:
+            self.cursor.execute("""
+                INSERT INTO notes(title, content, is_markdown)
+                VALUES(?, ?, 1)
+            """, (title, content,))
+            self.conn.commit()
+            return self.cursor.lastrowid
+        except sqlite3.Error:
+            self.conn.rollback()
+            raise
 
     def save_note_content(self, note_id, title, content):
         """Replace a note's stored title and content, then commit."""
-        self.cursor.execute("""
-            UPDATE notes
-            SET content=?, title=?
-            WHERE id=?
-        """, (content, title, note_id))
-
-        self.conn.commit()
+        try:
+            self.cursor.execute("""
+                UPDATE notes
+                SET content=?, title=?
+                WHERE id=?
+            """, (content, title, note_id))
+            self.conn.commit()
+        except sqlite3.Error:
+            self.conn.rollback()
+            raise
 
     def rename_note(self, note_id, new_title):
         """Replace only a note title and commit the change."""
