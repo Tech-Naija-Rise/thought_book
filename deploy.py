@@ -35,9 +35,9 @@ RequestExecutionLevel user  ; 🚫 No admin rights, per-user only
 !define MUI_ICON "{APP_ICON}"
 !define MUI_UNICON "{APP_ICON}"
 !define MUI_HEADERIMAGE
-!define MUI_HEADERIMAGE_BITMAP ".\\imgs\\banner_h.bmp"
-!define MUI_WELCOMEFINISHPAGE_BITMAP ".\\imgs\\banner_v.bmp"
-!define MUI_UNFINISHPAGE_BITMAP ".\\imgs\\banner_v.bmp"
+!define MUI_HEADERIMAGE_BITMAP "{APP_BANNER_H}"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "{APP_BANNER_V}"
+!define MUI_UNFINISHPAGE_BITMAP "{APP_BANNER_V}"
 !define MUI_WELCOMEPAGE_TEXT "Close Thought Book before installing or updating so Windows can replace its files."
 BrandingText "TNR Software"
 
@@ -67,8 +67,8 @@ Section "Install"
     ; a mixture of old and new application files after an update.
     AllowSkipFiles off
     SetOutPath "$INSTDIR"
-    File "dist\{APP_FULLNAME}\{APP_FULLNAME}.exe"
-    File /r "dist\{APP_FULLNAME}\_internal"
+    File "{APP_EXE}"
+    File /r "{APP_INTERNAL_DIR}"
 
     ; Create Start Menu shortcut (user only)
     CreateDirectory "$SMPROGRAMS\{APP_NAME}"
@@ -205,6 +205,10 @@ def write_nsi(version):
             APP_VERSION=version,
             APP_FULLNAME=APP_FULLNAME,
             APP_ICON=APP_ICON,
+            APP_BANNER_H=PROJECT_ROOT / "imgs" / "banner_h.bmp",
+            APP_BANNER_V=PROJECT_ROOT / "imgs" / "banner_v.bmp",
+            APP_EXE=DIST_DIR / APP_FULLNAME / f"{APP_FULLNAME}.exe",
+            APP_INTERNAL_DIR=DIST_DIR / APP_FULLNAME / "_internal",
             APP_SHORT_NAME=APP_SHORT_NAME,
             finished_app_installer=finished_app_installer,
         ),
