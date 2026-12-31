@@ -49,7 +49,7 @@ With Python 3.12+, PyInstaller, and NSIS installed on Windows, build a versioned
 installer from the repository root:
 
 ```cmd
-python deploy.py --version 2.0.2b1
+python release\deploy.py --version 2.0.2b1
 ```
 
 The executable and installer are written under `dist`. This command does not create a

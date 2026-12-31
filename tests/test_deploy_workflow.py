@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-import deploy
+from release import deploy
 
 
 def _mock_available_prerequisites(monkeypatch, tmp_path):
@@ -114,7 +114,7 @@ def test_runtime_constants_import_generated_build_version(tmp_path, monkeypatch)
     package_dir = tmp_path / "runtime_scripts"
     package_dir.mkdir()
     (package_dir / "__init__.py").write_text("", encoding="utf-8")
-    source_constants = Path(deploy.__file__).parent / "scripts" / "constants.py"
+    source_constants = Path(deploy.__file__).resolve().parents[1] / "scripts" / "constants.py"
     (package_dir / "constants.py").write_text(
         source_constants.read_text(encoding="utf-8"), encoding="utf-8"
     )

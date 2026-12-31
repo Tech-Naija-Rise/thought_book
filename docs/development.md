@@ -19,7 +19,7 @@ Run the application:
 python main.py
 ```
 
-Do not use `deploy.py` as the development launch command. It only builds the Windows executable and installer.
+Do not use `release/deploy.py` as the development launch command. It only builds the Windows executable and installer.
 
 ## Important paths
 
@@ -40,7 +40,7 @@ The deployment script builds the executable and installer. Pass an explicit PEP 
 version with `--version` when building a release, for example:
 
 ```cmd
-python deploy.py --version 2.0.2b1
+python release\deploy.py --version 2.0.2b1
 ```
 
 It does not create tags, publish releases, or edit `update.json`. It requires Windows,
