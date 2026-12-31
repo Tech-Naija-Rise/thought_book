@@ -67,8 +67,8 @@ Section "Install"
     ; a mixture of old and new application files after an update.
     AllowSkipFiles off
     SetOutPath "$INSTDIR"
-    File "dist\{APP_FULLNAME}\{APP_FULLNAME}.exe"
-    File /r "dist\{APP_FULLNAME}\_internal"
+    File "{APP_EXE}"
+    File /r "{APP_INTERNAL_DIR}"
 
     ; Create Start Menu shortcut (user only)
     CreateDirectory "$SMPROGRAMS\{APP_NAME}"
@@ -205,6 +205,10 @@ def write_nsi(version):
             APP_VERSION=version,
             APP_FULLNAME=APP_FULLNAME,
             APP_ICON=APP_ICON,
+            APP_BANNER_H=PROJECT_ROOT / "imgs" / "banner_h.bmp",
+            APP_BANNER_V=PROJECT_ROOT / "imgs" / "banner_v.bmp",
+            APP_EXE=DIST_DIR / APP_FULLNAME / f"{APP_FULLNAME}.exe",
+            APP_INTERNAL_DIR=DIST_DIR / APP_FULLNAME / "_internal",
             APP_SHORT_NAME=APP_SHORT_NAME,
             finished_app_installer=finished_app_installer,
             APP_BANNER_H=PROJECT_ROOT / "imgs" / "banner_h.bmp",
