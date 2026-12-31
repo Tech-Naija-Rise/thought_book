@@ -67,6 +67,8 @@ Documentation fixes, clear bug reports, testing, and thoughtful design ideas are
 
 ## Project status and licence
 
-Thought Book is maintained by Tech-Naija-Rise. Contributions are welcome, but the project is **not distributed under a standard open-source licence**. The repository's existing custom licence remains in force. Read [LICENSE](LICENSE) before using, modifying, or sharing the software.
+Thought Book (Bobsi Mo Thought Book, or BMTB) is owned and maintained by Tech-Naija-Rise (TNR). Contributions are welcome. The project is source-available under a custom licence, not a standard open-source licence.
 
-If you are unsure whether a proposed use is permitted, ask the maintainers before proceeding.
+You may view, fork, modify, test, and contribute to the project under the terms of the [LICENSE](LICENSE). Redistribution or commercial release of the core application or a modified version requires TNR's prior written permission. Contributors retain ownership of their original contributions and grant TNR the rights needed to use them in the official product. See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and credit details.
+
+Add-ons and extensions are welcome areas for community creativity. Their ownership and marketplace terms will be defined separately.
