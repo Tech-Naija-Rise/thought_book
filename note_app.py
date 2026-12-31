@@ -1,4 +1,5 @@
 
+import sqlite3
 import re
 import threading
 
@@ -986,22 +987,32 @@ color:#eee;
 
         self.editor.setFontPointSize(self.main_text_size)
 
-        # ensure there's something before saving.
-        if c_content:
-            c_content = self.encrypt(
-                self.lock.crypto.dek, c_content)
+        if self.current_note_id is None:
+            self.create_new_note()
+            return
 
-            if not c_title:
-                self.title_entry.setText("Untitled")
+        if not c_title:
+            c_title = "Untitled"
+            self.title_entry.setText(c_title)
 
-            assert self.db is not None
+        # Encrypt and persist empty content too. Otherwise deleting all text
+        # leaves the previous encrypted note body in the database.
+        encrypted_content = self.encrypt(
+            self.lock.crypto.dek, c_content)
+
+        assert self.db is not None
+        try:
             self.db.save_note_content(
                 self.current_note_id,
                 c_title,
-                c_content.decode())
-
-        if self.current_note_id is None:
-            self.create_new_note()
+                encrypted_content.decode())
+        except sqlite3.Error as error:
+            self.inform_user(
+                "Could not save this note. Your changes are still in the editor. Try again.",
+                "#FF2424",
+                for_secs=15,
+            )
+            print(f"Note autosave failed: {error}")
             return
 
         self.refresh_notes_list()
@@ -1131,7 +1142,16 @@ color:#eee;
             c_content = self.lock.encrypt_note(
                 self.lock.crypto.dek, c_content)
 
-        note_id = self.db.create_note(title, c_content)
+        try:
+            note_id = self.db.create_note(title, c_content)
+        except sqlite3.Error as error:
+            self.inform_user(
+                "Could not create this note. Your text is still in the editor. Try again.",
+                "#FF2424",
+                for_secs=15,
+            )
+            print(f"Note creation failed: {error}")
+            return
 
         self.current_note_id = note_id
 
@@ -1237,7 +1257,11 @@ color:#eee;
                     f"Warning: Anyone can access your notes, the next time {APP_NAME} is opened.\n\nAre you sure you want to exit without protection?")
 
     def abouttoquit(self):
-        """Warn if necessary and stop the local API before the process exits."""
+        """Save pending editor changes, warn if needed, and stop the local API."""
+        if self.autosave_timer.isActive():
+            self.autosave_timer.stop()
+            self.auto_save_note()
+
         self.confirm_exit_without_protection()
         if self.api_server is not None:
             self.api_server.stop()
