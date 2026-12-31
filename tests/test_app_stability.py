@@ -7,6 +7,7 @@ database and settings data is redirected to disposable temporary directories.
 from __future__ import annotations
 
 import os
+import sqlite3
 import logging
 import tempfile
 
@@ -163,6 +164,48 @@ def test_autosave_persists_empty_note_content_and_updated_title(window):
     assert window.decrypt(window.lock.crypto.dek, encrypted_content) == ""
 
 
+def test_new_note_creation_failure_keeps_editor_content_and_reports_error(
+    window, monkeypatch
+):
+    """A failed first-note insert must leave the draft visible and editable."""
+    window.title_entry.setText("Draft title")
+    window.editor.setPlainText("Draft content")
+
+    def fail_create(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(window.db, "create_note", fail_create)
+    window.auto_save_note()
+
+    assert window.current_note_id is None
+    assert window.title_entry.text() == "Draft title"
+    assert window.editor.toPlainText() == "Draft content"
+    assert "Could not create this note" in window.statusArea.currentMessage()
+
+
+def test_autosave_write_failure_keeps_editor_content_and_reports_error(
+    window, monkeypatch
+):
+    """A failed SQLite write must not reload old content over the current edit."""
+    window.title_entry.setText("Write failure")
+    window.editor.setPlainText("Previously saved content")
+    window.auto_save_note()
+    note_id = window.current_note_id
+    assert note_id is not None
+
+    window.editor.setPlainText("Unsaved edit that must remain visible")
+
+    def fail_write(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(window.db, "save_note_content", fail_write)
+    window.auto_save_note()
+
+    assert window.current_note_id == note_id
+    assert window.editor.toPlainText() == "Unsaved edit that must remain visible"
+    assert "Could not save this note" in window.statusArea.currentMessage()
+
+
 def test_shutdown_flushes_pending_autosave_before_exit(window, monkeypatch):
     """Closing the app must persist edits whose debounce timer has not fired."""
     window.title_entry.setText("Pending save")
@@ -240,6 +283,28 @@ def test_database_crud_survives_reopen_and_keeps_config_separate(tmp_path, monke
     assert reopened.get_all_notes() == []
     assert reopened.get_config("sentinel") == "kept"
     reopened.close()
+
+
+def test_database_save_rolls_back_when_sqlite_write_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        database_manager, "TEST_NOTES_DB", str(tmp_path / "rollback.sqlite3")
+    )
+    db = DatabaseManager(is_dev_db=True)
+    note_id = db.create_note("Stable title", "stable content")
+    db.conn.execute("""
+        CREATE TRIGGER reject_note_update
+        BEFORE UPDATE ON notes
+        BEGIN
+            SELECT RAISE(ABORT, 'write blocked');
+        END
+    """)
+    db.conn.commit()
+
+    with pytest.raises(sqlite3.IntegrityError, match="write blocked"):
+        db.save_note_content(note_id, "Changed title", "changed content")
+
+    assert db.get_note_content(note_id) == ("Stable title", "stable content")
+    db.close()
 
 
 def test_update_check_uses_version_result_without_real_network(monkeypatch):

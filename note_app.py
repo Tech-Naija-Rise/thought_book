@@ -1,4 +1,5 @@
 
+import sqlite3
 import re
 import threading
 
@@ -1000,10 +1001,19 @@ color:#eee;
             self.lock.crypto.dek, c_content)
 
         assert self.db is not None
-        self.db.save_note_content(
-            self.current_note_id,
-            c_title,
-            encrypted_content.decode())
+        try:
+            self.db.save_note_content(
+                self.current_note_id,
+                c_title,
+                encrypted_content.decode())
+        except sqlite3.Error as error:
+            self.inform_user(
+                "Could not save this note. Your changes are still in the editor. Try again.",
+                "#FF2424",
+                for_secs=15,
+            )
+            print(f"Note autosave failed: {error}")
+            return
 
         self.refresh_notes_list()
 
@@ -1132,7 +1142,16 @@ color:#eee;
             c_content = self.lock.encrypt_note(
                 self.lock.crypto.dek, c_content)
 
-        note_id = self.db.create_note(title, c_content)
+        try:
+            note_id = self.db.create_note(title, c_content)
+        except sqlite3.Error as error:
+            self.inform_user(
+                "Could not create this note. Your text is still in the editor. Try again.",
+                "#FF2424",
+                for_secs=15,
+            )
+            print(f"Note creation failed: {error}")
+            return
 
         self.current_note_id = note_id
 
