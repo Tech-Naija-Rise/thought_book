@@ -8,3 +8,4 @@ pycryptodome
 Pillow
 Flask
 python-dotenv
+argon2-cffi==25.1.0

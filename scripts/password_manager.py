@@ -1,4 +1,3 @@
-import hashlib
 import os
 import string
 from scripts.constants import PASS_FILE, APP_PHOTO
@@ -13,86 +12,101 @@ from PyQt5.QtWidgets import (QLabel, QPushButton,
                              QDialog,
                              QLineEdit,
                              QFormLayout)
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from argon2.low_level import Type, hash_secret_raw
 from Crypto.PublicKey import RSA
 from Crypto.Random import get_random_bytes
 from Crypto.Cipher import AES, PKCS1_OAEP
 
 import base64
+import hmac
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 
 class Cryptography:
-    """Key derivation, DEK wrapping, and Fernet note encryption primitives."""
+    """Password-based vault-key protection and encrypted note primitives."""
+
+    KEY_WRAP_VERSION = "2"
+    ARGON2_TIME_COST = 2
+    ARGON2_MEMORY_COST = 19_456
+    ARGON2_PARALLELISM = 1
+    ARGON2_HASH_LEN = 32
+    ARGON2_VERSION = 19
+    KEY_WRAP_AAD = b"thought-book-vault-dek:v2"
 
     def __init__(self) -> None:
         self.dek = None
         self.kek = None
 
     def lock(self):
-        """Forget the in-memory DEK and KEK references."""
         self.dek = None
         self.kek = None
 
-    def unlock(self, password, salt, encrypted_dek):
-        """Derive the KEK and unwrap the vault DEK for an authenticated user."""
-        self.kek = self.derive_KEK(password, salt)
-        self.dek = self.decrypt_DEK(
-            self.kek,
-            encrypted_dek
-        )
-
     def derive_KEK(self, master_password: str, salt: bytes) -> bytes:
-        """
-        Derive a Fernet-compatible encryption key from a master password.
-
-        Args:
-            master_password: The user's master password.
-            salt: The vault's random salt.
-
-        Returns:
-            A 32-byte Base64-encoded key suitable for Fernet.
-
-        The returned KEK wraps the DEK; it is not used as the note-content key.
-        """
-
-        kdf = PBKDF2HMAC(
-            algorithm=hashes.SHA256(),
-            length=32,
-            salt=salt,
-            iterations=600_000,
+        if not isinstance(master_password, str):
+            raise TypeError("Password must be text")
+        return hash_secret_raw(
+            secret=master_password.encode("utf-8"), salt=salt,
+            time_cost=self.ARGON2_TIME_COST,
+            memory_cost=self.ARGON2_MEMORY_COST,
+            parallelism=self.ARGON2_PARALLELISM,
+            hash_len=self.ARGON2_HASH_LEN, type=Type.ID,
+            version=self.ARGON2_VERSION,
         )
 
-        derived_key = kdf.derive(master_password.encode("utf-8"))
-
-        return base64.urlsafe_b64encode(derived_key)
+    @staticmethod
+    def derive_legacy_KEK(master_password: str, salt: bytes) -> bytes:
+        """Legacy-only PBKDF2 derivation used to unlock and migrate old vaults."""
+        kdf = PBKDF2HMAC(
+            algorithm=hashes.SHA256(), length=32, salt=salt, iterations=600_000,
+        )
+        return base64.urlsafe_b64encode(kdf.derive(master_password.encode("utf-8")))
 
     def generate_new_DEK(self):
-        """Generate the random Fernet key for a new vault."""
         return Fernet.generate_key()
 
     def generate_salt(self):
-        """Generate the random salt stored with the wrapped DEK."""
         return os.urandom(16)
 
-    def encrypt_DEK(self, key, dek):
-        """Wrap the DEK with a Fernet-compatible KEK."""
-        return Fernet(key).encrypt(dek)
+    @staticmethod
+    def encrypt_DEK(key: bytes, dek: bytes) -> bytes:
+        nonce = os.urandom(12)
+        ciphertext = AESGCM(key).encrypt(nonce, dek, Cryptography.KEY_WRAP_AAD)
+        return base64.urlsafe_b64encode(nonce + ciphertext)
 
-    def decrypt_DEK(self, key, dek):
-        """Unwrap the stored DEK with a Fernet-compatible KEK."""
-        return Fernet(key).decrypt(dek)
+    @staticmethod
+    def decrypt_DEK(key: bytes, encrypted_dek: bytes | str) -> bytes:
+        if isinstance(encrypted_dek, str):
+            encrypted_dek = encrypted_dek.encode("ascii")
+        payload = base64.urlsafe_b64decode(encrypted_dek)
+        if len(payload) < 28:
+            raise ValueError("Wrapped vault key is truncated")
+        return AESGCM(key).decrypt(payload[:12], payload[12:], Cryptography.KEY_WRAP_AAD)
+
+    @staticmethod
+    def decrypt_legacy_DEK(key: bytes, encrypted_dek: bytes | str) -> bytes:
+        if isinstance(encrypted_dek, str):
+            encrypted_dek = encrypted_dek.encode("ascii")
+        return Fernet(key).decrypt(encrypted_dek)
+
+    def unlock(self, password, salt, encrypted_dek, version=None):
+        """Unlock a DEK using the explicitly selected wrapper format."""
+        if str(version or "") == self.KEY_WRAP_VERSION:
+            self.kek = self.derive_KEK(password, salt)
+            self.dek = self.decrypt_DEK(self.kek, encrypted_dek)
+        else:
+            self.kek = self.derive_legacy_KEK(password, salt)
+            self.dek = self.decrypt_legacy_DEK(self.kek, encrypted_dek)
 
     def encrypt_note(self, key, text: str):
-        """Encrypt plaintext note content and return its Fernet token bytes."""
         if not isinstance(text, str):
             raise TypeError("Note content must be text")
         return Fernet(key).encrypt(text.encode("utf-8"))
 
     def decrypt_note(self, key, text: bytes | str):
-        """Decrypt Fernet tokens stored by SQLite as TEXT or BLOB."""
         if isinstance(text, str):
             token = text.encode("ascii")
         elif isinstance(text, (bytes, bytearray, memoryview)):
@@ -100,15 +114,6 @@ class Cryptography:
         else:
             raise TypeError("Encrypted note content must be text or bytes")
         return Fernet(key).decrypt(token).decode("utf-8")
-
-    def pass_hash(self, text: str) -> str:
-        """
-        Return the legacy SHA-256 comparison hash used in the config table.
-
-        This is not the password-derived encryption key. DEK protection uses
-        PBKDF2 in ``derive_KEK``; this value is retained for quick comparison.
-        """
-        return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 class SimpleCipher:
@@ -135,13 +140,6 @@ class SimpleCipher:
             c = ord(ch) - self.key % 26
             decoded += chr(c)
         return decoded
-
-    def pass_hash(self, text: str) -> str:
-        """
-        Return the legacy SHA-256 comparison hash for compatibility callers.
-        """
-        return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
 
 class SimpleSubstitution:
     """Legacy printable-character substitution; not used for vault encryption."""
@@ -183,13 +181,6 @@ class SimpleSubstitution:
                 i += 1
         return decoded
 
-    def pass_hash(self, text: str) -> str:
-        """
-        Return the legacy SHA-256 comparison hash for compatibility callers.
-        """
-        return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
 class PasswordManager(QDialog):
     """Qt dialog that validates the password and controls vault key access."""
 
@@ -208,11 +199,6 @@ class PasswordManager(QDialog):
 
         self.password_file = PASS_FILE
 
-        self.hashed = None
-
-        if not self.set_new:
-            self.hashed = self.get_hashed()
-
         self.crypto = Cryptography()
 
         # do the check from the beginning of the password init
@@ -225,9 +211,44 @@ class PasswordManager(QDialog):
 
         self.init_ui()
 
-    def pass_hash(self, password):
-        """Return the hash of a password"""
-        return self.crypto.pass_hash(password)
+    def has_vault_credentials(self):
+        return bool(self.db.get_config("encDEK").strip() and self.db.get_config("salt").strip())
+
+    def _unwrap_current_password(self, password):
+        salt_value = self.db.get_config("salt")
+        encrypted_dek = self.db.get_config("encDEK")
+        if not salt_value or not encrypted_dek:
+            raise ValueError("Vault key settings are missing")
+        salt = base64.urlsafe_b64decode(salt_value.encode("ascii"))
+        version = self.db.get_config("key_wrap_version")
+        if version not in ("", Cryptography.KEY_WRAP_VERSION):
+            raise ValueError(f"Unsupported vault key format version: {version}")
+        if version == Cryptography.KEY_WRAP_VERSION:
+            kek = self.crypto.derive_KEK(password, salt)
+            dek = self.crypto.decrypt_DEK(kek, encrypted_dek)
+        else:
+            kek = self.crypto.derive_legacy_KEK(password, salt)
+            dek = self.crypto.decrypt_legacy_DEK(kek, encrypted_dek)
+        return kek, dek, version
+
+    def _persist_v2_credentials(self, password, dek):
+        salt = self.crypto.generate_salt()
+        kek = self.crypto.derive_KEK(password, salt)
+        encrypted_dek = self.crypto.encrypt_DEK(kek, dek)
+        verified_dek = self.crypto.decrypt_DEK(kek, encrypted_dek)
+        if not hmac.compare_digest(verified_dek, dek):
+            raise ValueError("Vault-key verification failed")
+        self.db.set_configs_and_delete(
+            {
+                "key_wrap_version": Cryptography.KEY_WRAP_VERSION,
+                "kdf": "argon2id",
+                "salt": base64.urlsafe_b64encode(salt).decode("ascii"),
+                "encDEK": encrypted_dek.decode("ascii"),
+            },
+            delete_keys=("password_hash",),
+        )
+        self.crypto.kek = kek
+        self.crypto.dek = dek
 
     def notes_present(self):
         """It is always crucial we must have notes to protect. The only time, password_manager(new=True) is allowed, is when there are no notes in the vault."""
@@ -348,185 +369,71 @@ class PasswordManager(QDialog):
             self.db, self.settings_manager, self.password_hint_input.text()
         )
 
-    def get_hashed(self):
-        """Read the stored password hash used for password verification."""
-        def search_db():
-            # Attempt 3: get it from the db itself.
-            db_stored_hash = str(self.db.get_config("password_hash"))
-            if db_stored_hash.strip():
-                return db_stored_hash
-            else:
-                return ""
-
-        stored_hash = search_db()
-
-        return stored_hash or None
-
     def save_changed(self, old: str, new: str):
-        """This function was created because of the case of when a user disables require password, we need a password to decrypt their notes at all times (because the .db itself must be always encrypted), so as soon as they turn off that 'require pass' setting, we will use that confirmation to generate a new password, then just automatically log in when user enters the app the next time."""
-        """Rewrap the existing DEK under a password-derived key."""
-        # The old password must unwrap the existing DEK before it can be
-        # protected with the new password-derived key.
         try:
-            stored_DEK = self.db.get_config("encDEK").encode()
-            stored_salt = base64.urlsafe_b64decode(
-                self.db.get_config("salt").encode())
-            self.crypto.unlock(old, stored_salt, stored_DEK)
-        except Exception as e:
-            QMessageBox.critical(self, "Something's wrong",
-                                 f"While decrypting prev password: {e}")
-            print("wrong password or salt was changed")
-            print(e)
-            return
-        try:
-            # The DEK is now decrypted by our KEK gotten from our old config. Ready to be encrypted with the new kek
-            decrypted_DEK = self.crypto.dek
-
-            # THEN CREATE NEW KEK and REENCRYPT the DEK with it.
-            new_salt = self.crypto.generate_salt()
-            new_KEK = self.crypto.derive_KEK(new, new_salt)
-            new_enc_DEK = self.crypto.encrypt_DEK(new_KEK, decrypted_DEK)
-
-            hashed_pass = self.crypto.pass_hash(new)
-            new_salt_stored = base64.urlsafe_b64encode(new_salt)
-
-            self.db.set_configs({
-                "encDEK": new_enc_DEK.decode("ascii"),
-                "password_hash": hashed_pass,
-                "salt": new_salt_stored.decode("ascii"),
-            })
-
-            self.crypto.unlock(new, new_salt, new_enc_DEK)
-        except Exception as e:
-            QMessageBox.critical(self, "Something's wrong",
-                                 f"While saving the password{e}")
-            print("wrong password or salt was changed")
-            print(e)
-            return
+            _old_kek, dek, _version = self._unwrap_current_password(old)
+            self._persist_v2_credentials(new, dek)
+            return True
+        except Exception as error:
+            self.crypto.lock()
+            print(f"Could not change vault password: {error}")
+            return False
 
     def okay_new_change(self):
-        def save_changed(old: str, new: str):
-            # NOTE: unlock DEK first
-            try:
-                stored_DEK = self.db.get_config("encDEK").encode()
-                stored_salt = base64.urlsafe_b64decode(
-                    self.db.get_config("salt").encode())
-                self.crypto.unlock(old, stored_salt, stored_DEK)
-            except Exception as e:
-                print("wrong password or salt was changed")
-                print(e.__cause__)
-                return
-
-            # The DEK is now decrypted by our KEK gotten from our old config. Ready to be encrypted with the new kek
-            decrypted_DEK = self.crypto.dek
-
-            # THEN CREATE NEW KEK and REENCRYPT the DEK with it.
-            new_salt = self.crypto.generate_salt()
-            new_KEK = self.crypto.derive_KEK(new, new_salt)
-            new_enc_DEK = self.crypto.encrypt_DEK(new_KEK, decrypted_DEK)
-
-            hashed_pass = self.crypto.pass_hash(new)
-            new_salt_stored = base64.urlsafe_b64encode(new_salt)
-
-            self.db.set_configs({
-                "encDEK": new_enc_DEK.decode("ascii"),
-                "password_hash": hashed_pass,
-                "salt": new_salt_stored.decode("ascii"),
-            })
-
-            self.crypto.unlock(new, new_salt, new_enc_DEK)
-
-        
         if not self.validate_inputs():
             return
-        
-        old_pass = self.old_password_input.text()
-        new_pass = self.new_password_input.text()
-        pass_hint = self.password_hint_input.text()
-
-        confirm_pass = self.confirm_password_input.text()
-        stored_hash = self.db.get_config("password_hash")
-
-        if self.crypto.pass_hash(old_pass) != stored_hash:
-            # incorrect old pass word.
+        old_password = self.old_password_input.text()
+        new_password = self.new_password_input.text()
+        hint = self.password_hint_input.text()
+        if not self.save_changed(old_password, new_password):
             QMessageBox.critical(
-                self,
-                "Incorrect Password",
-                "The current password is incorrect."
+                self, "Password Not Changed",
+                "The current password was incorrect or the vault could not be updated.",
             )
             return
-        try:
-            save_changed(old_pass, new_pass)
-            if pass_hint.strip():
-                save_password_hint(self.db, self.settings_manager, pass_hint)
-            QMessageBox.information(
-                self,
-                "Success",
-                "Password saved successfully."
-            )
-            self.accept()
-            return
-        except Exception as e:
-            print(e)
-            QMessageBox.information(
-                self,
-                "Error",
-                "Sorry, something went terribly wrong."
-            )
+        if hint.strip():
+            self.save_password_hint()
+        self.correct = True
+        QMessageBox.information(self, "Success", "Password saved successfully.")
+        self.accept()
 
     def okay_new(self):
-        """Create the initial DEK, wrap it, and persist the password settings."""
-        def save_new(password):
-            DEK = self.crypto.generate_new_DEK()
-            salt = self.crypto.generate_salt()
-            KEK = self.crypto.derive_KEK(password, salt)
-            encDEK = self.crypto.encrypt_DEK(KEK, DEK)
-            hashed_pass = self.crypto.pass_hash(password)
-
-            salt_stored = base64.urlsafe_b64encode(salt).decode("ascii")
-            self.db.set_configs({
-                "encDEK": encDEK.decode("ascii"),
-                "password_hash": hashed_pass,
-                "salt": salt_stored,
-            })
-            self.crypto.unlock(password, salt, encDEK)
-
         password = self.new_password_input.text()
-
         if not self.validate_inputs():
             return
-
-        QMessageBox.information(self, "Password Set", "Password Set")
-
-        self.correct = True
-        save_new(password)
-        self.save_password_hint()
+        dek = self.crypto.generate_new_DEK()
         try:
-            assert self.old_password_input is not None
-            self.old_password_input.clear()
-            assert self.new_password_input is not None
-            self.new_password_input.clear()
-            assert self.confirm_password_input is not None
-            self.confirm_password_input.clear()
-            assert self.password_input is not None
-            self.password_input.clear()
-        except Exception:
-            pass
-
+            self._persist_v2_credentials(password, dek)
+        except Exception as error:
+            self.crypto.lock()
+            QMessageBox.critical(
+                self, "Password Not Set",
+                "Thought Book could not safely save the vault key. No password was set.",
+            )
+            print(f"Could not create vault credentials: {error}")
+            return
+        self.correct = True
+        self.save_password_hint()
+        QMessageBox.information(self, "Password Set", "Password Set")
+        for field in (self.old_password_input, self.new_password_input, self.confirm_password_input):
+            if field is not None:
+                field.clear()
         self.accept()
 
     def okay_resetting_after_require_off(self):
-        """This is for when turning back the require pass option back on...it will change from the default password to the new password"""
-        if self.validate_inputs():
-            old, new = self.def_password, self.confirm_password_input.text()
-            self.save_changed(old, new)
-            self.save_password_hint()
-
-            # The hint is optional; a blank field leaves any saved hint unchanged.
-            self.correct = True
-            self.accept()
-        else:
+        if not self.validate_inputs():
             self.correct = False
+            return
+        if not self.save_changed(self.def_password, self.confirm_password_input.text()):
+            self.correct = False
+            QMessageBox.critical(
+                self, "Password Not Changed",
+                "Thought Book could not safely update the vault password.",
+            )
+            return
+        self.save_password_hint()
+        self.correct = True
+        self.accept()
 
     def validate_inputs(self):
         """To be called in every OK call. we must make the user not press okay if """
@@ -552,49 +459,54 @@ class PasswordManager(QDialog):
 
 
     def unlock_DEK(self, password):
-        """Load salt/configuration and unwrap the vault DEK for this session."""
-        encDEK = self.db.get_config("encDEK").encode()
-        salt = base64.urlsafe_b64decode(self.db.get_config("salt").encode())
-        self.crypto.unlock(password, salt, encDEK)
-        # return self.crypto.dek
+        kek, dek, version = self._unwrap_current_password(password)
+        self.credential_upgrade_error = False
+        if version != Cryptography.KEY_WRAP_VERSION:
+            try:
+                self._persist_v2_credentials(password, dek)
+            except Exception as error:
+                # Preserve access if a safe upgrade write is temporarily impossible.
+                self.crypto.kek = kek
+                self.crypto.dek = dek
+                self.credential_upgrade_error = True
+                print(f"Legacy vault credential upgrade deferred: {error}")
+        else:
+            self.crypto.kek = kek
+            self.crypto.dek = dek
 
     def lock_DEK(self):
         """Clear the cryptographic key material held by this dialog instance."""
         self.crypto.lock()
 
     def okay(self):
-        """Validate the entered password and unlock the vault on success."""
-        # Passwords are exact input; whitespace may be part of the password.
         password = self.password_input.text()
-        # developed for when user wants to turn off require pass.
         self.password = password
-        # How can we know if the DEK is valid
-
+        self.password_input.clear()
         try:
-            assert self.password_input is not None
-            self.password_input.clear()
+            self.unlock_DEK(password)
         except Exception:
-            pass
-
-        try:
-            if self.db.get_config("password_hash") == self.crypto.pass_hash(password):
-                self.correct = True
-                self.unlock_DEK(password)
-                self.accept()
-            else:
-                QMessageBox.information(
-                    self, "Incorrect Password", "Please enter the Correct Password")
-        except Exception as e:
+            self.correct = False
+            self.crypto.lock()
             QMessageBox.information(
-                self, "Tampered Database", "Your Notes database might have been tampered with.")
+                self, "Unable to Unlock",
+                "The password was incorrect, or the vault key data could not be verified.",
+            )
+            return
+        self.correct = True
+        if getattr(self, "credential_upgrade_error", False):
+            QMessageBox.warning(
+                self, "Security Upgrade Deferred",
+                "Your vault is unlocked, but its password protection could not be upgraded. "
+                "Your existing notes are unchanged. Please try again after resolving the storage issue.",
+            )
+        self.accept()
 
     def validate_silent_password(self, password):
-        """Validate a non-interactive login and unwrap the DEK when correct."""
-        if self.db.get_config("password_hash") == self.crypto.pass_hash(password):
-            self.correct = True
+        try:
             self.unlock_DEK(password)
-            return True
-        else:
+        except Exception:
             self.correct = False
+            self.crypto.lock()
             return False
-            # tampered with default password or something else.
+        self.correct = True
+        return True

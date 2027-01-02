@@ -65,13 +65,27 @@ class DatabaseManager:
 
     def set_configs(self, values):
         """Atomically insert or replace related vault configuration values."""
-        self.cursor.executemany("""
-            INSERT INTO config(key, value)
-            VALUES(?, ?)
-            ON CONFLICT(key)
-            DO UPDATE SET value=excluded.value
-        """, values.items())
-        self.conn.commit()
+        with self.conn:
+            self.cursor.executemany("""
+                INSERT INTO config(key, value)
+                VALUES(?, ?)
+                ON CONFLICT(key)
+                DO UPDATE SET value=excluded.value
+            """, values.items())
+
+    def set_configs_and_delete(self, values, delete_keys=()):
+        """Atomically save new vault credentials and remove obsolete config keys."""
+        with self.conn:
+            self.cursor.executemany("""
+                INSERT INTO config(key, value)
+                VALUES(?, ?)
+                ON CONFLICT(key)
+                DO UPDATE SET value=excluded.value
+            """, values.items())
+            self.cursor.executemany(
+                "DELETE FROM config WHERE key=?",
+                ((key,) for key in delete_keys),
+            )
 
     # ------------------------
     # Notes
