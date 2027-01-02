@@ -8,8 +8,8 @@ on:
     paths:
       - ".github/workflows/sqlcipher-poc.yml"
       - "requirements-dev.txt"
-      - "scripts/sqlcipher_poc.py"
-      - "scripts/sqlcipher_poc_smoke.py"
+      - "sqlcipher_poc.py"
+      - "sqlcipher_poc_smoke.py"
       - "tests/test_sqlcipher_poc.py"
 
 permissions:
@@ -36,8 +36,8 @@ jobs:
       - name: Compile proof-of-concept Python files
         run: >-
           python -m compileall -q
-          scripts/sqlcipher_poc.py
-          scripts/sqlcipher_poc_smoke.py
+          sqlcipher_poc.py
+          sqlcipher_poc_smoke.py
           tests/test_sqlcipher_poc.py
 
       - name: Run SQLCipher encryption tests
@@ -51,7 +51,7 @@ jobs:
           --name sqlcipher-poc-smoke
           --distpath "%RUNNER_TEMP%\sqlcipher-dist"
           --workpath "%RUNNER_TEMP%\sqlcipher-build"
-          scripts\sqlcipher_poc_smoke.py
+          sqlcipher_poc_smoke.py
 
       - name: Run standalone SQLCipher smoke executable
         shell: cmd

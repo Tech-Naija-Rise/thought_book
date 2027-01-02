@@ -21,7 +21,7 @@ Use the repository's Python 3.12 environment:
 ```cmd
 python -m pip install -r requirements-dev.txt
 python -m pytest tests\test_sqlcipher_poc.py -q
-python -m PyInstaller --noconfirm --clean --onefile --hidden-import sqlcipher3._sqlite3 --name sqlcipher-poc-smoke scripts\sqlcipher_poc_smoke.py
+python -m PyInstaller --noconfirm --clean --onefile --hidden-import sqlcipher3._sqlite3 --name sqlcipher-poc-smoke sqlcipher_poc_smoke.py
 dist\sqlcipher-poc-smoke.exe
 ```
 
