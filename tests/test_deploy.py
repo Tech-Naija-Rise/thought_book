@@ -2,7 +2,7 @@ import sys
 
 import pytest
 
-import deploy
+from release import deploy
 
 
 def test_build_exe_runs_from_project_root_with_current_interpreter(tmp_path, monkeypatch):
@@ -37,15 +37,18 @@ def test_build_exe_runs_from_project_root_with_current_interpreter(tmp_path, mon
 
 
 def test_write_nsi_uses_project_build_directory_and_version(tmp_path, monkeypatch):
-    monkeypatch.setattr(deploy, "BUILD_DIR", tmp_path / "build")
+    build_dir = tmp_path / "build"
+    dist_dir = tmp_path / "dist"
+    monkeypatch.setattr(deploy, "BUILD_DIR", build_dir)
+    monkeypatch.setattr(deploy, "DIST_DIR", dist_dir)
 
     nsi_path, installer_name = deploy.write_nsi("2.3.4")
 
     content = nsi_path.read_text(encoding="utf-8")
-    assert nsi_path.parent == tmp_path / "build"
+    assert nsi_path.parent == build_dir
     assert installer_name == "BMTB_Installer_2.3.4.exe"
-    assert 'OutFile "dist\\BMTB_Installer_2.3.4.exe"' in content
-    assert 'File /r "dist\\Thought Book\\_internal"' in content
+    assert f'OutFile "{dist_dir / installer_name}"' in content
+    assert f'File /r "{dist_dir / deploy.APP_FULLNAME / "_internal"}"' in content
 
 
 def test_prerequisites_reject_non_windows_hosts(monkeypatch):

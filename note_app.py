@@ -238,7 +238,7 @@ QListWidget{
                 if self.lock.validate_silent_password(self.lock.def_password):
                     self.unlock_app()
                 else:
-                    if self.lock.get_hashed() is not None:
+                    if self.lock.has_vault_credentials():
                         # The password
                         self.settings_manager.require_password = True
                         self.lock_app(

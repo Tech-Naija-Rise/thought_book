@@ -167,37 +167,28 @@ class SettingsDialog(QDialog):
         self.settings_manager.autolock_enabled = True
 
     def manage_pass_request_at_startup(self):
-        """Set up or remove the password prompt while preserving the vault DEK."""
-        self.lock = self.password_manager(self.db, self.settings_manager)
-        self.stored_pass_hash = self.lock.get_hashed()
-        self.def_pass_hash = self.lock.pass_hash(self.lock.def_password)
-        self.cannot_create_new_pass = (
-            self.stored_pass_hash != self.def_pass_hash)
-
-        if self.cannot_create_new_pass:
-            self.lock = self.password_manager(
-                self.db, self.settings_manager)
-            self.lock.exec()
-            if not self.lock.correct:
-                self.require_password.setChecked(True)
-                self.settings_manager.require_password = True
-                return
-            try:
-                user_old_password = self.lock.password
-                new_generated_password = self.lock.def_password  # very dangerous
-                self.lock.save_changed(user_old_password,
-                                       new_generated_password)
-                del user_old_password
-            except Exception as e:
-                print(e)
-        else:
+        """Switch between the internal default password and a user password."""
+        probe = self.password_manager(self.db, self.settings_manager)
+        if probe.validate_silent_password(probe.def_password):
+            probe.crypto.lock()
             lock = self.password_manager(
-                self.db, self.settings_manager, new=True, new_change=True)
+                self.db, self.settings_manager, new=True, new_change=True
+            )
             lock.exec()
             if not lock.correct:
-                # user probably cancelled or some error
+                self.require_password.setChecked(False)
                 self.settings_manager.require_password = False
             return
+
+        lock = self.password_manager(self.db, self.settings_manager)
+        lock.exec()
+        if not lock.correct:
+            self.require_password.setChecked(True)
+            self.settings_manager.require_password = True
+            return
+        if not lock.save_changed(lock.password, lock.def_password):
+            self.require_password.setChecked(True)
+            self.settings_manager.require_password = True
 
     def set_setting(self, widget: QPushButton | QCheckBox):
         """Persist the setting represented by the widget's object name."""

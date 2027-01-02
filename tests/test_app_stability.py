@@ -241,13 +241,118 @@ def test_password_dialog_encrypts_vault_and_accepts_only_correct_password(
 
     assert window.db.get_config("encDEK")
     assert window.db.get_config("salt")
-    assert window.db.get_config("password_hash")
+    assert window.db.get_config("key_wrap_version") == "2"
+    assert window.db.get_config("kdf") == "argon2id"
+    assert window.db.get_config("password_hash") == ""
     assert window.db.get_config("password_hint") == "four words"
 
     login = PasswordManager(window.db, window.settings_manager, parent=window)
     assert login.validate_silent_password("correct horse battery") is True
     assert login.crypto.dek
     assert login.validate_silent_password("wrong password") is False
+
+
+def test_legacy_vault_migrates_on_successful_unlock_without_losing_notes(window):
+    import base64
+    import hashlib
+
+    password = "legacy vault password"
+    salt = os.urandom(16)
+    dek = Fernet.generate_key()
+    crypto = PasswordManager(window.db, window.settings_manager).crypto
+    wrapped = Fernet(crypto.derive_legacy_KEK(password, salt)).encrypt(dek)
+    note_cipher = Fernet(dek).encrypt(b"old note remains readable").decode("ascii")
+    window.db.set_configs({
+        "encDEK": wrapped.decode("ascii"),
+        "salt": base64.urlsafe_b64encode(salt).decode("ascii"),
+        "password_hash": "legacy hash deliberately does not match the password",
+    })
+    note_id = window.db.create_note("Legacy note", note_cipher)
+
+    login = PasswordManager(window.db, window.settings_manager, parent=window)
+    assert login.validate_silent_password("wrong password") is False
+    assert window.db.get_config("password_hash")
+    assert login.validate_silent_password(password) is True
+    assert login.crypto.dek == dek
+    assert window.db.get_config("password_hash") == ""
+    assert window.db.get_config("key_wrap_version") == "2"
+    assert window.db.get_config("kdf") == "argon2id"
+    saved = window.db.get_note_content(note_id)[1]
+    assert Fernet(login.crypto.dek).decrypt(saved.encode("ascii")) == b"old note remains readable"
+
+
+def test_legacy_unlock_survives_failed_upgrade_write(window, monkeypatch):
+    import base64
+    import hashlib
+
+    password = "legacy vault password"
+    salt = os.urandom(16)
+    dek = Fernet.generate_key()
+    crypto = PasswordManager(window.db, window.settings_manager).crypto
+    wrapped = Fernet(crypto.derive_legacy_KEK(password, salt)).encrypt(dek)
+    window.db.set_configs({
+        "encDEK": wrapped.decode("ascii"),
+        "salt": base64.urlsafe_b64encode(salt).decode("ascii"),
+        "password_hash": hashlib.sha256(password.encode("utf-8")).hexdigest(),
+    })
+
+    def fail_upgrade(*args, **kwargs):
+        raise sqlite3.OperationalError("simulated disk write failure")
+
+    monkeypatch.setattr(window.db, "set_configs_and_delete", fail_upgrade)
+    login = PasswordManager(window.db, window.settings_manager, parent=window)
+    assert login.validate_silent_password(password) is True
+    assert login.crypto.dek == dek
+    assert login.credential_upgrade_error is True
+    assert window.db.get_config("password_hash")
+    assert window.db.get_config("key_wrap_version") == ""
+
+
+def test_vault_credential_upgrade_is_atomic_when_hash_removal_fails(window):
+    window.db.set_config("password_hash", "legacy-value")
+    window.db.conn.execute("""
+        CREATE TRIGGER reject_legacy_hash_delete
+        BEFORE DELETE ON config
+        WHEN OLD.key = 'password_hash'
+        BEGIN
+            SELECT RAISE(ABORT, 'hash deletion blocked');
+        END
+    """)
+    window.db.conn.commit()
+
+    with pytest.raises(sqlite3.IntegrityError, match="hash deletion blocked"):
+        window.db.set_configs_and_delete(
+            {
+                "key_wrap_version": "2",
+                "kdf": "argon2id",
+                "salt": "new-salt",
+                "encDEK": "new-wrapped-key",
+            },
+            delete_keys=("password_hash",),
+        )
+
+    assert window.db.get_config("password_hash") == "legacy-value"
+    assert window.db.get_config("key_wrap_version") == ""
+    assert window.db.get_config("encDEK") == ""
+
+
+def test_password_change_rewraps_same_dek_and_never_stores_hash(window, monkeypatch):
+    monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: QMessageBox.Ok)
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args, **kwargs: QMessageBox.Ok)
+    setup = PasswordManager(window.db, window.settings_manager, new=True, parent=window)
+    setup.new_password_input.setText("first password")
+    setup.confirm_password_input.setText("first password")
+    setup.okay_new()
+    original_dek = setup.crypto.dek
+
+    changer = PasswordManager(window.db, window.settings_manager, parent=window)
+    assert changer.save_changed("first password", "second password") is True
+    assert changer.crypto.dek == original_dek
+    assert window.db.get_config("password_hash") == ""
+    relogin = PasswordManager(window.db, window.settings_manager, parent=window)
+    assert relogin.validate_silent_password("first password") is False
+    assert relogin.validate_silent_password("second password") is True
+    assert relogin.crypto.dek == original_dek
 
 
 def test_settings_dialog_controls_persist_preferences(window, monkeypatch):

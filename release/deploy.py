@@ -178,6 +178,7 @@ def build_exe(script_path=PROJECT_ROOT / "main.py"):
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean", "--windowed",
         "--contents-directory", "_internal",
+        "--collect-all", "argon2",
         "--icon", str(APP_ICON),
         "--add-data", f"{APP_PHOTO};data/imgs",
         "--add-data", f"{APP_ICON};data/imgs",
