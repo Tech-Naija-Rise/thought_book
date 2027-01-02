@@ -1,0 +1,59 @@
+name: SQLCipher proof of concept
+
+on:
+  push:
+    branches: ["poc/**"]
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/sqlcipher-poc.yml"
+      - "requirements-dev.txt"
+      - "scripts/sqlcipher_poc.py"
+      - "scripts/sqlcipher_poc_smoke.py"
+      - "tests/test_sqlcipher_poc.py"
+
+permissions:
+  contents: read
+
+jobs:
+  sqlcipher-poc:
+    name: SQLCipher Windows proof of concept
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install SQLCipher test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "sqlcipher3==0.7.0" pytest "pyinstaller>=6.1,<7"
+
+      - name: Compile proof-of-concept Python files
+        run: >-
+          python -m compileall -q
+          scripts/sqlcipher_poc.py
+          scripts/sqlcipher_poc_smoke.py
+          tests/test_sqlcipher_poc.py
+
+      - name: Run SQLCipher encryption tests
+        run: python -m pytest -q tests/test_sqlcipher_poc.py
+
+      - name: Build standalone SQLCipher smoke executable
+        shell: cmd
+        run: >-
+          python -m PyInstaller --noconfirm --clean --onefile
+          --hidden-import sqlcipher3._sqlite3
+          --name sqlcipher-poc-smoke
+          --distpath "%RUNNER_TEMP%\sqlcipher-dist"
+          --workpath "%RUNNER_TEMP%\sqlcipher-build"
+          scripts\sqlcipher_poc_smoke.py
+
+      - name: Run standalone SQLCipher smoke executable
+        shell: cmd
+        run: >-
+          "%RUNNER_TEMP%\sqlcipher-dist\sqlcipher-poc-smoke.exe"

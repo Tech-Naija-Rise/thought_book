@@ -1,2 +1,4 @@
 -r requirements.txt
 pytest
+# Experimental SQLCipher proof of concept only; not used by the application yet.
+sqlcipher3==0.7.0
